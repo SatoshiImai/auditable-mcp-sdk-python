@@ -10,12 +10,12 @@ Tracking spec `auditable-mcp/0.4`. No record, digest or signature changes.
 ### Fixed
 
 - **`AuditedStreamableHTTP` writes UTF-8 as written.** The JSON answer and each SSE event escaped non-ASCII as
-  `\uXXXX`, six bytes where UTF-8 takes three, so an answer in a script that is not Latin was about four tenths
-  larger on the wire than the official MCP SDK writes it, and a host bounding what it reads by bytes cut it. Both
-  now write `ensure_ascii=False`. Hashes and signatures are taken of the canonical form, not the wire, and do not
+  `\uXXXX`, six bytes where UTF-8 takes three, so an answer in a script that is not Latin was larger on the wire
+  than the official MCP SDK writes it (a Japanese answer by about four tenths), and a host bounding what it reads
+  by bytes cut it. Both now write UTF-8. U+0085, U+2028 and U+2029 stay escaped, since a reader splitting lines as
+  `str.splitlines` does would end a `data:` line at them, and a lone surrogate, which has no UTF-8 form, is written
+  as its JSON escape as before. Hashes and signatures are taken of the canonical form, not the wire, and do not
   change; a host reads the same JSON values.
-- A frame holding a lone surrogate, which has no UTF-8 form, is written escaped as before rather than failing to
-  be written.
 
 ## 0.4.0 - 2026-10-16
 

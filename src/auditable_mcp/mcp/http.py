@@ -159,6 +159,10 @@ _SSE_HEADERS: Final = [
     (b'x-accel-buffering', b'no'),
 ]
 _SSE_PING: Final = b': ping\r\n\r\n'
+# How a frame's JSON is written on the wire: compact, as the official MCP SDK writes it.
+_WIRE_SEPARATORS: Final = (',', ':')
+# Characters a reader splitting lines as `str.splitlines` does takes for a line's end, kept escaped inside `data:`.
+_LINE_BREAKS_ESCAPED: Final = str.maketrans({'\u0085': '\\u0085', '\u2028': '\\u2028', '\u2029': '\\u2029'})
 
 # The notifications one request may have queued for its response before further ones are dropped.
 MAX_QUEUED_NOTIFICATIONS: Final = 256
@@ -593,9 +597,10 @@ def _wire(frame: Frame) -> dict[str, Any]:
 def _wire_bytes(frame: Frame) -> bytes:
     """A frame as the bytes that go on the wire: UTF-8 as written, as the official MCP SDK writes it.
 
-    Escaping non-ASCII doubles a message in a script that is not Latin, and a host bounds what it reads of an answer
-    by its bytes. A string holding a lone surrogate has no UTF-8 form; that frame is written escaped, as JSON allows,
-    rather than not written at all.
+    A non-ASCII character escaped as `\\uXXXX` takes six bytes where UTF-8 takes three, and a host bounds what it
+    reads of an answer by its bytes. Three characters stay escaped: U+0085, U+2028 and U+2029, which a reader that
+    splits lines as `str.splitlines` does would read as the end of an SSE `data:` line. A lone surrogate has no UTF-8
+    form and is written as its JSON escape, as 0.4.0 wrote it; the rest of the frame stays UTF-8.
 
     Args:
         frame: The JSON-RPC message.
@@ -603,12 +608,8 @@ def _wire_bytes(frame: Frame) -> bytes:
     Returns:
         Its JSON as bytes.
     """
-    body = _wire(frame)
-    try:
-        return json.dumps(body, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
-    except UnicodeEncodeError:
-        return json.dumps(body, separators=(',', ':')).encode('ascii')
-        # end try
+    text = json.dumps(_wire(frame), separators=_WIRE_SEPARATORS, ensure_ascii=False).translate(_LINE_BREAKS_ESCAPED)
+    return text.encode('utf-8', 'backslashreplace')
     # end def
 
 
