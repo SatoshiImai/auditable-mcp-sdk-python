@@ -14,6 +14,8 @@ Tracking spec `auditable-mcp/0.4`. No record, digest or signature changes.
   larger on the wire than the official MCP SDK writes it, and a host bounding what it reads by bytes cut it. Both
   now write `ensure_ascii=False`. Hashes and signatures are taken of the canonical form, not the wire, and do not
   change; a host reads the same JSON values.
+- A frame holding a lone surrogate, which has no UTF-8 form, is written escaped as before rather than failing to
+  be written.
 
 ## 0.4.0 - 2026-10-16
 

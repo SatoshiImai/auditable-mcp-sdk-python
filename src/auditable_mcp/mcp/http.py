@@ -590,14 +590,33 @@ def _wire(frame: Frame) -> dict[str, Any]:
     # end def
 
 
+def _wire_bytes(frame: Frame) -> bytes:
+    """A frame as the bytes that go on the wire: UTF-8 as written, as the official MCP SDK writes it.
+
+    Escaping non-ASCII doubles a message in a script that is not Latin, and a host bounds what it reads of an answer
+    by its bytes. A string holding a lone surrogate has no UTF-8 form; that frame is written escaped, as JSON allows,
+    rather than not written at all.
+
+    Args:
+        frame: The JSON-RPC message.
+
+    Returns:
+        Its JSON as bytes.
+    """
+    body = _wire(frame)
+    try:
+        return json.dumps(body, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+    except UnicodeEncodeError:
+        return json.dumps(body, separators=(',', ':')).encode('ascii')
+        # end try
+    # end def
+
+
 async def _write_json(
     frame: JSONRPCResponse | JSONRPCError, scope: Scope, receive: Receive, send: Send, *, status: int = _OK
 ) -> None:
     """Answer the POST with one JSON-RPC message; in-band, with HTTP 200, unless `status` says otherwise."""
-    # UTF-8 as written, as the official MCP SDK writes it: escaping non-ASCII doubles a message in a script that is not
-    # Latin, and a host bounds what it reads of an answer by its bytes.
-    body = json.dumps(_wire(frame), separators=(',', ':'), ensure_ascii=False)
-    await Response(body, status_code=status, media_type='application/json')(scope, receive, send)
+    await Response(_wire_bytes(frame), status_code=status, media_type='application/json')(scope, receive, send)
     # end def
 
 
@@ -625,8 +644,7 @@ def _answer_status(frame: JSONRPCResponse | JSONRPCError) -> int:
 
 def _sse_event(frame: Frame) -> bytes:
     """One SSE `message` event carrying a JSON-RPC message."""
-    data = json.dumps(_wire(frame), separators=(',', ':'), ensure_ascii=False)
-    return f'event: message\r\ndata: {data}\r\n\r\n'.encode()
+    return b'event: message\r\ndata: ' + _wire_bytes(frame) + b'\r\n\r\n'
     # end def
 
 

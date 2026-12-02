@@ -45,3 +45,12 @@ def test_a_json_answer_carries_non_ascii_as_utf8() -> None:
     assert WORDS.encode() in body and b'\\u' not in body
     assert json.loads(body)['result']['content'][0]['text'] == WORDS
     # end def
+
+
+def test_a_lone_surrogate_is_written_escaped_rather_than_not_at_all() -> None:
+    frame = JSONRPCResponse(jsonrpc='2.0', id=1, result={'content': [{'type': 'text', 'text': f'{WORDS}\ud800'}]})
+    event = http._sse_event(frame)
+    data = event.decode('ascii').split('data: ', 1)[1].strip()
+    assert '\\ud800' in data
+    assert json.loads(data)['result']['content'][0]['text'] == f'{WORDS}\ud800'
+    # end def
