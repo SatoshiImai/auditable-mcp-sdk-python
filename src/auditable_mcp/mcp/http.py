@@ -594,7 +594,9 @@ async def _write_json(
     frame: JSONRPCResponse | JSONRPCError, scope: Scope, receive: Receive, send: Send, *, status: int = _OK
 ) -> None:
     """Answer the POST with one JSON-RPC message; in-band, with HTTP 200, unless `status` says otherwise."""
-    body = json.dumps(_wire(frame), separators=(',', ':'))
+    # UTF-8 as written, as the official MCP SDK writes it: escaping non-ASCII doubles a message in a script that is not
+    # Latin, and a host bounds what it reads of an answer by its bytes.
+    body = json.dumps(_wire(frame), separators=(',', ':'), ensure_ascii=False)
     await Response(body, status_code=status, media_type='application/json')(scope, receive, send)
     # end def
 
@@ -623,7 +625,8 @@ def _answer_status(frame: JSONRPCResponse | JSONRPCError) -> int:
 
 def _sse_event(frame: Frame) -> bytes:
     """One SSE `message` event carrying a JSON-RPC message."""
-    return f'event: message\r\ndata: {json.dumps(_wire(frame), separators=(",", ":"))}\r\n\r\n'.encode()
+    data = json.dumps(_wire(frame), separators=(',', ':'), ensure_ascii=False)
+    return f'event: message\r\ndata: {data}\r\n\r\n'.encode()
     # end def
 
 

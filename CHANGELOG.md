@@ -3,6 +3,18 @@
 Changes to the Auditable MCP Python SDK. The SDK package version is independent of the
 `spec_version` it implements (currently `auditable-mcp/0.4`); this file tracks the package.
 
+## 0.4.1 - 2026-12-02
+
+Tracking spec `auditable-mcp/0.4`. No record, digest or signature changes.
+
+### Fixed
+
+- **`AuditedStreamableHTTP` writes UTF-8 as written.** The JSON answer and each SSE event escaped non-ASCII as
+  `\uXXXX`, six bytes where UTF-8 takes three, so an answer in a script that is not Latin was about four tenths
+  larger on the wire than the official MCP SDK writes it, and a host bounding what it reads by bytes cut it. Both
+  now write `ensure_ascii=False`. Hashes and signatures are taken of the canonical form, not the wire, and do not
+  change; a host reads the same JSON values.
+
 ## 0.4.0 - 2026-10-16
 
 Tracking spec `auditable-mcp/0.4`. The TypeScript SDK's 0.4.0 is the same change.
