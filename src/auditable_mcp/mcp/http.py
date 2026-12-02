@@ -159,6 +159,10 @@ _SSE_HEADERS: Final = [
     (b'x-accel-buffering', b'no'),
 ]
 _SSE_PING: Final = b': ping\r\n\r\n'
+# How a frame's JSON is written on the wire: compact, as the official MCP SDK writes it.
+_WIRE_SEPARATORS: Final = (',', ':')
+# Characters a reader splitting lines as `str.splitlines` does takes for a line's end, kept escaped inside `data:`.
+_LINE_BREAKS_ESCAPED: Final = str.maketrans({'\u0085': '\\u0085', '\u2028': '\\u2028', '\u2029': '\\u2029'})
 
 # The notifications one request may have queued for its response before further ones are dropped.
 MAX_QUEUED_NOTIFICATIONS: Final = 256
@@ -590,12 +594,33 @@ def _wire(frame: Frame) -> dict[str, Any]:
     # end def
 
 
+def _wire_bytes(frame: Frame) -> bytes:
+    """A frame as the bytes that go on the wire: UTF-8 as written, as the official MCP SDK writes it.
+
+    A non-ASCII character escaped as `\\uXXXX` takes six bytes where UTF-8 takes three, and a host bounds what it
+    reads of an answer by its bytes. Three characters stay escaped: U+0085, U+2028 and U+2029, which a reader that
+    splits lines as `str.splitlines` does would read as the end of an SSE `data:` line. A lone surrogate has no UTF-8
+    form and is written as its JSON escape where it stands; the rest of the frame stays UTF-8. A lone high surrogate
+    written just before a lone low one reads back as the one character the two escapes spell, as `json.dumps`'s own
+    escaping does; neither is a Unicode scalar value, and the canonical form, which hashes and signatures are taken
+    of, refuses both (§8.1).
+
+    Args:
+        frame: The JSON-RPC message.
+
+    Returns:
+        Its JSON as bytes.
+    """
+    text = json.dumps(_wire(frame), separators=_WIRE_SEPARATORS, ensure_ascii=False).translate(_LINE_BREAKS_ESCAPED)
+    return text.encode('utf-8', 'backslashreplace')
+    # end def
+
+
 async def _write_json(
     frame: JSONRPCResponse | JSONRPCError, scope: Scope, receive: Receive, send: Send, *, status: int = _OK
 ) -> None:
     """Answer the POST with one JSON-RPC message; in-band, with HTTP 200, unless `status` says otherwise."""
-    body = json.dumps(_wire(frame), separators=(',', ':'))
-    await Response(body, status_code=status, media_type='application/json')(scope, receive, send)
+    await Response(_wire_bytes(frame), status_code=status, media_type='application/json')(scope, receive, send)
     # end def
 
 
@@ -623,7 +648,7 @@ def _answer_status(frame: JSONRPCResponse | JSONRPCError) -> int:
 
 def _sse_event(frame: Frame) -> bytes:
     """One SSE `message` event carrying a JSON-RPC message."""
-    return f'event: message\r\ndata: {json.dumps(_wire(frame), separators=(",", ":"))}\r\n\r\n'.encode()
+    return b'event: message\r\ndata: ' + _wire_bytes(frame) + b'\r\n\r\n'
     # end def
 
 

@@ -52,9 +52,9 @@ Alpha, tracking `auditable-mcp/0.4`. The public API is unstable while the spec i
 Releases are published as tags of this repository, not to PyPI:
 
 ```bash
-pip install "auditable-mcp-sdk @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.0"         # core
-pip install "auditable-mcp-sdk[mcp] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.0"    # + the MCP wire binding (official mcp SDK)
-pip install "auditable-mcp-sdk[aws] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.0"    # + AWS KMS adapter (boto3)
+pip install "auditable-mcp-sdk @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.1"         # core
+pip install "auditable-mcp-sdk[mcp] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.1"    # + the MCP wire binding (official mcp SDK)
+pip install "auditable-mcp-sdk[aws] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.1"    # + AWS KMS adapter (boto3)
 ```
 
 Requires Python 3.12+.
