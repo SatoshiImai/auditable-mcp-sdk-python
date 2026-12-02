@@ -15,8 +15,7 @@ Tracking spec `auditable-mcp/0.4`. No record, digest or signature changes.
   by bytes cut it. Both now write UTF-8. U+0085, U+2028 and U+2029 stay escaped, since a reader splitting lines as
   `str.splitlines` does would end a `data:` line at them, and a lone surrogate, which has no UTF-8 form, is written
   as its JSON escape as before. Hashes and signatures are taken of the canonical form, not the wire, and do not
-  change; a host reads the same JSON values. The TypeScript SDK already writes UTF-8; it does not yet keep the three
-  line-ending characters escaped.
+  change; a host reads the same JSON values.
 
 ## 0.4.0 - 2026-10-16
 
