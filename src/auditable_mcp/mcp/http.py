@@ -600,7 +600,10 @@ def _wire_bytes(frame: Frame) -> bytes:
     A non-ASCII character escaped as `\\uXXXX` takes six bytes where UTF-8 takes three, and a host bounds what it
     reads of an answer by its bytes. Three characters stay escaped: U+0085, U+2028 and U+2029, which a reader that
     splits lines as `str.splitlines` does would read as the end of an SSE `data:` line. A lone surrogate has no UTF-8
-    form and is written as its JSON escape where it stands; the rest of the frame stays UTF-8.
+    form and is written as its JSON escape where it stands; the rest of the frame stays UTF-8. A lone high surrogate
+    written just before a lone low one reads back as the one character the two escapes spell, as `json.dumps`'s own
+    escaping does; neither is a Unicode scalar value, and the canonical form, which hashes and signatures are taken
+    of, refuses both (§8.1).
 
     Args:
         frame: The JSON-RPC message.
