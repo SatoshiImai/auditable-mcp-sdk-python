@@ -199,3 +199,41 @@ async def test_a_signed_0_4_session_verifies_as_signed() -> None:
     assert host.anomalies() == []
     assert verify_ledger(host.records(), signature_checker=KeyRegistryVerifier(registry).check).ok
     # end def
+
+
+async def test_a_read_holds_one_retrieval() -> None:
+    """§6.3: the tool refuses a second retrieval in one read rather than learning of it by the host's refusal."""
+    session = _read_session(AuditHost('read'))
+    async with session.retrieval(TARGET) as retrieval:
+        retrieval.served(ITEMS)
+        # end async with
+    with pytest.raises(AmcpUsageError):
+        session.retrieval(TARGET)
+        # end with
+    # end def
+
+
+async def test_a_read_left_open_across_a_restart_is_still_checked_against_its_origin_and_content() -> None:
+    """§6.3, §7.7: resuming a read's session restores its origin, its retrieval, and what it reported."""
+    repository = InMemoryLedgerRepository()
+    host = AuditHost('read', repository=repository)
+    host.open_session(READ, origin=CALL)
+    base = {
+        'id': '00000000-0000-4000-8000-000000000001',
+        'spec_version': SPEC_VERSION,
+        'ts': '2026-07-15T00:00:01.000Z',
+        'session_id': READ,
+        'origin': CALL,
+        'action_type': 'resources.read',
+        'mutates': False,
+        'egress': False,
+        'target_resource': TARGET,
+    }
+    assert (await host.handle_attempt({**base, 'outcome': 'attempted'}, session_id=READ)).status == 'accept'
+    resumed = await AuditHost.resume('read', repository=repository, open_sessions=[READ])
+    success = {**base, 'outcome': 'success', 'contents': content_entries(ITEMS)}
+    await resumed.handle_outcome(success, session_id=READ)
+    await resumed.close_session(READ, content=ITEMS)
+    assert resumed.anomalies() == []
+    assert [record.event['outcome'] for record in await repository.read_all('read')] == ['attempted', 'success']
+    # end def

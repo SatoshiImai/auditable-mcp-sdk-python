@@ -37,10 +37,8 @@ Tracking spec `auditable-mcp/0.5`. The TypeScript SDK's 0.5.0 is the same change
 
 ### Fixed
 
-- **A signature sealed under 0.3 or 0.4 is read as base64url.** The verifier and a Level-2 host decoded the
-  signature of every version but the current one as standard base64, which only versions before 0.3 wrote, so a
-  signed record of an earlier session-scoped version did not verify. The TypeScript port also left such a record out
-  of the per-session `signer_seq` checks.
+- **A signature sealed under 0.3 is read as base64url.** 0.4 decoded it as standard base64, which only versions
+  before 0.3 wrote, so a signed 0.3 record did not verify.
 
 ## 0.4.1 - 2026-12-02
 

@@ -702,6 +702,8 @@ class _ToolCall:
     # The session a tool that degrades records under: minted here, never the peer's (§6.2, §6.3).
     own_session_id: str
     task_augmented: bool
+    # A read without an `origin`, or a call with one: unnegotiated, whatever the declarations (§6.2).
+    origin_misplaced: bool
     # The id the final result goes out on: the original, or under §6.4 the latest retry's. None while
     # a round is out and its retry has not come - there is nothing to answer on.
     current_id: RequestId | None
@@ -842,7 +844,7 @@ class McpAuditCall:
             raise HandshakeNotSeenError('the peer has not sent `initialize` yet; negotiate after the handshake (§6.1)')
             # end if
         result = negotiate(self._call.host_capability, offered)
-        if self._call.audit is None or self._call.task_augmented:
+        if self._call.audit is None or self._call.task_augmented or self._call.origin_misplaced:
             result = _without_session(result)
             # end if
         self._call.negotiated = result.negotiated
@@ -1107,9 +1109,15 @@ class McpAuditTransport(_FrameSeam):
         except ValidationError:
             request_meta = None
             # end try
-        if request_meta is None or call.audit is None or request_meta.session_id != call.audit.session_id:
-            # A retry that does not name this call's session answers none of the round's attempts, and
-            # each is read as unanswered, which fails it closed (§6.4).
+        if (
+            request_meta is None
+            or call.audit is None
+            or request_meta.session_id != call.audit.session_id
+            or request_meta.origin != call.audit.origin
+        ):
+            # A retry that does not name this call's session, or a read's retry that does not carry its
+            # `origin`, answers none of the round's attempts, and each is read as unanswered, which fails it
+            # closed (§6.3, §6.4).
             logger.warning('a retry of tools/call %s did not carry its audit session', call.original_id)
             responses: dict[str, AttemptResponse] = {}
         else:
@@ -1213,6 +1221,8 @@ class McpAuditTransport(_FrameSeam):
             audit=audit,
             own_session_id=new_session_id(),
             task_augmented=isinstance(params.get(TASK), dict),
+            origin_misplaced=carried is not None
+            and (frame.method == RESOURCES_READ_METHOD) == (carried.origin is None),
             current_id=frame.id,
             ids={_key(frame.id)},
             request=request,
@@ -1645,6 +1655,8 @@ class McpAuditReceiver(_FrameSeam):
         # The URI of each resource a result of a call audited under this version linked, with that call's
         # session: the reads this host audits, on this connection to the server that returned it (§6.2, §6.3).
         self._linked: dict[str, str] = {}
+        # Whether the tool's handshake declaration fits this host's: only then are its calls audited (§6.1, §6.2).
+        self._tool_negotiated = False
         # end def
 
     def _open_lane(self) -> _Lane:
@@ -1934,7 +1946,7 @@ class McpAuditReceiver(_FrameSeam):
         ):
             self._handshake_id = None
             self._handshake_read = True
-            self._check_declaration(frame.result.get('capabilities'))
+            self._tool_negotiated = self._check_declaration(frame.result.get('capabilities'))
             return frame
             # end if
         if isinstance(frame, JSONRPCResponse | JSONRPCError):
@@ -1966,8 +1978,8 @@ class McpAuditReceiver(_FrameSeam):
         return frame
         # end def
 
-    def _check_declaration(self, capabilities: object) -> None:
-        """Warn when the tool's handshake declaration does not meet this host's requirement (§6.1, §6.2).
+    def _check_declaration(self, capabilities: object) -> bool:
+        """Warn when the tool's handshake declaration misses this host's requirement; whether it fits (§6.1, §6.2).
 
         The binding cannot refuse the connection for the host: whether an unaudited tool may be called
         is the host's decision, made on `capability_of(result.capabilities)`. What the binding owes it
@@ -1980,7 +1992,7 @@ class McpAuditReceiver(_FrameSeam):
                 'its calls are not audited',
                 NegotiationOutcome.UNDECLARED,
             )
-            return
+            return False
             # end if
         fit = negotiate(self._endpoint.capability, declared)
         if not fit.negotiated:
@@ -1995,19 +2007,30 @@ class McpAuditReceiver(_FrameSeam):
                 fit.countersign_fit,
             )
             # end if
+        return fit.negotiated
         # end def
 
     def _remember_links(self, call: _HostCall, result: dict[str, Any]) -> None:
         """Note each resource a call's result links, with its session, where this host audits reads (§6.2, §6.3)."""
-        if call.method != TOOLS_CALL_METHOD or self._endpoint.capability.spec_version != SPEC_VERSION:
+        # A call is audited when the tool's declaration fits this host's, and reads are audited from this version on.
+        if (
+            call.method != TOOLS_CALL_METHOD
+            or not self._tool_negotiated
+            or self._endpoint.capability.spec_version != SPEC_VERSION
+        ):
             return
             # end if
         content = result.get('content')
         for item in content if isinstance(content, list) else []:
             if isinstance(item, dict) and item.get('type') == RESOURCE_LINK_TYPE and isinstance(item.get('uri'), str):
+                self._linked.pop(item['uri'], None)
                 self._linked[item['uri']] = call.session_id
                 # end if
             # end for
+        # The most recent links are kept, as many as the idle sessions a connection keeps.
+        while len(self._linked) > MAX_IDLE_SESSIONS:
+            del self._linked[next(iter(self._linked))]
+            # end while
         # end def
 
     async def _conclude(self, call: _HostCall, frame: JSONRPCResponse | JSONRPCError) -> None:
@@ -2330,7 +2353,12 @@ class McpAuditReceiver(_FrameSeam):
                 # end if
             # Idempotent: a session its lane already closed is not closed twice.
             with anyio.move_on_after(self._request_timeout, shield=True) as scope:
-                await self._endpoint.close_session(call.session_id)
+                if call.origin is None:
+                    await self._endpoint.close_session(call.session_id)
+                else:
+                    # A read that ended without its result delivered no content (§7.7).
+                    await self._endpoint.close_session(call.session_id, [])
+                    # end if
                 # end with
             if scope.cancelled_caught:
                 logger.warning(

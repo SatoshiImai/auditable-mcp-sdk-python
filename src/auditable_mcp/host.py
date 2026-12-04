@@ -152,6 +152,8 @@ class OpenSession:
 
     session_id: str
     signers: SignerTracker | None = None
+    # For a read whose retrieval was not sealed yet, the `origin` the host sent with it (§6.3).
+    origin: str | None = None
     # end class
 
 
@@ -329,7 +331,7 @@ class AuditHost:
         open_ = frozenset(entry.session_id for entry in restored)
         for entry in restored:
             host._issued.add(entry.session_id)
-            session = _restored_session(entry.session_id, records, host._spec_version)
+            session = _restored_session(entry.session_id, records, host._spec_version, entry.origin)
             if entry.signers is not None:
                 for key_id, values in entry.signers.decided.items():
                     session.decided.setdefault(key_id, set()).update(values)
@@ -984,13 +986,32 @@ class AuditHost:
     # end class
 
 
-def _restored_session(session_id: str, records: list[SealedRecord], spec_version: str) -> _Session:
-    """A session's state rebuilt from the records sealed in it, for a session that outlives a restart."""
-    session = _Session()
+def _restored_session(session_id: str, records: list[SealedRecord], spec_version: str, origin: str | None) -> _Session:
+    """A session's state rebuilt from the records sealed in it, for a session that outlives a restart.
+
+    A read's `origin`, its one retrieval, and the contents its success reported are on its sealed records (§6.3).
+    """
+    retrieval = next(
+        (
+            record.event
+            for record in records
+            if record.event.get(fields.SESSION_ID) == session_id and isinstance(record.event.get(fields.ORIGIN), str)
+        ),
+        None,
+    )
+    sealed_origin = retrieval.get(fields.ORIGIN) if retrieval is not None else None
+    session = _Session(
+        origin=sealed_origin if isinstance(sealed_origin, str) else origin,
+        retrieval=_event_id(retrieval) if retrieval is not None else None,
+    )
     for record in records:
         event = record.event
         if event.get(fields.SESSION_ID) != session_id or event.get(fields.SPEC_VERSION) != spec_version:
             continue
+            # end if
+        contents = event.get(fields.CONTENTS)
+        if event.get(fields.OUTCOME) == Outcome.SUCCESS and isinstance(contents, list):
+            session.contents = contents
             # end if
         key_id = event.get(fields.KEY_ID)
         signer_seq = _signer_seq(event)

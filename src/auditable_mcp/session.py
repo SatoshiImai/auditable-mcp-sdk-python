@@ -286,6 +286,7 @@ class AmcpSession:
         self._require_countersign = require_countersign
         self._origin = origin
         self._spec_version = spec_version
+        self._retrieved = False
         # end def
 
     @property
@@ -374,6 +375,10 @@ class AmcpSession:
         if self._origin is None:
             raise AmcpUsageError('a retrieval belongs to a read, whose session carries an origin (§6.3)')
             # end if
+        if self._retrieved:
+            raise AmcpUsageError('a read holds one retrieval (§6.3)')
+            # end if
+        self._retrieved = True
         target = (
             target_resource
             if isinstance(target_resource, TargetResource)

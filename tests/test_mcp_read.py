@@ -10,10 +10,12 @@ from mcp.client.session import ClientSession
 from mcp.server.lowlevel import Server
 from mcp.server.models import InitializationOptions
 from mcp.shared.memory import create_client_server_memory_streams
+from mcp.shared.message import SessionMessage
 from mcp.types import (
     BlobResourceContents,
     CallToolRequestParams,
     CallToolResult,
+    JSONRPCRequest,
     ListToolsResult,
     PaginatedRequestParams,
     ReadResourceRequestParams,
@@ -27,14 +29,24 @@ from mcp.types import (
 )
 
 from auditable_mcp.host import AuditHost
-from auditable_mcp.mcp import McpAuditReceiver, McpAuditTransport
-from auditable_mcp.models import SPEC_VERSION, AuditCapability, Countersign, Level, TargetResource
-from auditable_mcp.session import AmcpSession
+from auditable_mcp.mcp import McpAuditReceiver, McpAuditTransport, audit_extension
+from auditable_mcp.models import (
+    EARLIER_EMITTED_SPEC_VERSION,
+    EXTENSION_ID,
+    SPEC_VERSION,
+    AuditCapability,
+    Countersign,
+    Level,
+    TargetResource,
+)
+from auditable_mcp.session import AmcpAbortedError, AmcpSession
 from auditable_mcp.verify import verify_ledger
 
 CAPABILITY = AuditCapability(spec_version=SPEC_VERSION, level=Level.L1, attempt='request', countersign=Countersign.NONE)
 LINKED = 'janus://answer/1'
 UNLINKED = 'janus://answer/2'
+CALL = '0198f3a2-5c1e-7000-8000-00000000abc0'
+READ = '0198f3a2-5c1e-7000-8000-00000000abc3'
 TIMEOUT = 5.0
 BINDINGS = pytest.mark.parametrize('modern', [True, False], ids=['section-6.4-mrtr', 'section-6.5-initialize'])
 
@@ -42,10 +54,13 @@ BINDINGS = pytest.mark.parametrize('modern', [True, False], ids=['section-6.4-mr
 class _Server:
     """A tool that answers with a link, and serves the linked resource as an audited retrieval."""
 
-    def __init__(self, *, substitute: bool = False) -> None:
-        """Serve what was sealed, or with `substitute` other text than the retrieval reported."""
+    def __init__(self, *, substitute: bool = False, declares: AuditCapability = CAPABILITY) -> None:
+        """Serve what was sealed, or with `substitute` other text than the retrieval reported, declaring `declares`."""
         self.substitute = substitute
+        self.declares = declares
         self.origins: list[str | None] = []
+        self.negotiated: list[bool] = []
+        self.served = 0
         # end def
 
     def build(self, transport: McpAuditTransport) -> Server:
@@ -58,7 +73,9 @@ class _Server:
 
         async def call_tool(context: Any, _params: CallToolRequestParams) -> CallToolResult:
             call = transport.call(context.request_id)
-            call.negotiate(CAPABILITY)
+            if not call.negotiate(self.declares).negotiated:
+                return CallToolResult(content=[ResourceLink(type='resource_link', name='answer', uri=LINKED)])
+                # end if
             session = AmcpSession(call, call.session_id)
             async with session.action(
                 'answer.write', TargetResource(kind='answer', ref='1'), mutates=False, egress=False
@@ -70,17 +87,24 @@ class _Server:
 
         async def read_resource(context: Any, params: ReadResourceRequestParams) -> ReadResourceResult:
             call = transport.call(context.request_id)
-            negotiation = call.negotiate(CAPABILITY)
+            negotiation = call.negotiate(self.declares)
             self.origins.append(call.origin)
+            self.negotiated.append(negotiation.negotiated)
             items: list[dict[str, object]] = [
                 {'uri': str(params.uri), 'mimeType': 'text/plain', 'text': '査定標準 v1'},
                 {'uri': str(params.uri), 'mimeType': 'application/octet-stream', 'blob': 'AAECAw=='},
             ]
             if negotiation.negotiated and call.origin is not None:
                 session = AmcpSession(call, call.session_id, origin=call.origin)
-                async with session.retrieval(TargetResource(kind='resource', ref='answer-1')) as retrieval:
-                    retrieval.served(items)
-                    # end async with
+                try:
+                    async with session.retrieval(TargetResource(kind='resource', ref='answer-1')) as retrieval:
+                        retrieval.served(items)
+                        # end async with
+                except AmcpAbortedError:
+                    # Not recorded, so not served (§6.6).
+                    return ReadResourceResult(contents=[])
+                    # end try
+                self.served += 1
                 # end if
             if self.substitute:
                 items[0] = {**items[0], 'text': 'substituted'}
@@ -108,7 +132,7 @@ class _Server:
 async def _connection(host: AuditHost, tool: _Server, *, modern: bool) -> AsyncIterator[ClientSession]:
     """A live MCP session whose client is audited by `host`."""
     async with create_client_server_memory_streams() as (client_streams, server_streams):
-        async with McpAuditTransport(server_streams[0], server_streams[1], CAPABILITY) as transport:
+        async with McpAuditTransport(server_streams[0], server_streams[1], tool.declares) as transport:
             options = InitializationOptions(
                 server_name='linking-tool',
                 server_version='0.0.0',
@@ -184,4 +208,103 @@ async def test_a_read_no_audited_call_linked_is_not_audited(modern: bool) -> Non
         # end async with
     assert host.records() == []
     assert tool.origins == [None]
+    # end def
+
+
+@asynccontextmanager
+async def _bare_tool(tool: _Server) -> AsyncIterator[Any]:
+    """The tool behind its seam, driven frame by frame from the client's end of the streams."""
+    async with create_client_server_memory_streams() as (client_streams, server_streams):
+        async with McpAuditTransport(server_streams[0], server_streams[1], tool.declares) as transport:
+            options = InitializationOptions(
+                server_name='linking-tool',
+                server_version='0.0.0',
+                capabilities=ServerCapabilities(tools=ToolsCapability(), resources=ResourcesCapability()),
+            )
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(
+                    tool.build(transport).run, transport.read_stream, transport.write_stream, options, True
+                )
+                yield client_streams
+                tasks.cancel_scope.cancel()
+                # end async with
+            # end async with
+        # end async with
+    # end def
+
+
+def _request(request_id: int, method: str, audit: dict[str, object], **extra: object) -> SessionMessage:
+    """A 2026-07-28 request carrying `audit` as this extension's `_meta` object."""
+    meta = {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': {'extensions': audit_extension(CAPABILITY)},
+        EXTENSION_ID: audit,
+    }
+    params: dict[str, object] = {'uri': LINKED} if method == 'resources/read' else {'name': 'answer', 'arguments': {}}
+    return SessionMessage(
+        message=JSONRPCRequest(jsonrpc='2.0', id=request_id, method=method, params={**params, **extra, '_meta': meta})
+    )
+    # end def
+
+
+async def _next(stream: Any) -> dict[str, Any]:
+    """The next message's JSON, bounded."""
+    with anyio.fail_after(TIMEOUT):
+        message = await stream.receive()
+        # end with
+    return message.message.model_dump(by_alias=True, exclude_none=True)
+    # end def
+
+
+async def test_a_host_audits_no_read_of_a_link_from_a_call_it_did_not_audit() -> None:
+    """§6.2: a tool whose declaration does not fit is not audited, so neither is a read of what it linked."""
+    host = AuditHost('call-1', CAPABILITY)
+    tool = _Server(declares=CAPABILITY.model_copy(update={'spec_version': EARLIER_EMITTED_SPEC_VERSION}))
+    async with _connection(host, tool, modern=False) as session:
+        with anyio.fail_after(TIMEOUT):
+            await session.call_tool('answer', {})
+            await session.read_resource(LINKED)
+            # end with
+        # end async with
+    assert tool.origins == [None]
+    assert host.records() == []
+    assert host.anomalies() == []
+    # end def
+
+
+async def test_a_read_without_an_origin_and_a_call_with_one_are_not_audit_negotiated() -> None:
+    """§6.2: the session alone does not make a read audited, and `origin` makes a call unaudited."""
+    tool = _Server()
+    async with _bare_tool(tool) as client:
+        await client[1].send(_request(1, 'resources/read', {'session_id': READ}))
+        await _next(client[0])
+        await client[1].send(_request(2, 'tools/call', {'session_id': CALL, 'origin': READ}))
+        answer = await _next(client[0])
+        # end async with
+    assert tool.negotiated == [False]
+    assert tool.served == 0
+    assert answer['result'].get('resultType') != 'input_required'
+    # end def
+
+
+async def test_a_retry_that_does_not_carry_the_reads_origin_answers_none_of_its_attempts() -> None:
+    """§6.3, §6.4: a read's retry with another `origin` answers no attempt, so the tool serves nothing."""
+    tool = _Server()
+    async with _bare_tool(tool) as client:
+        await client[1].send(_request(1, 'resources/read', {'session_id': READ, 'origin': CALL}))
+        round_ = (await _next(client[0]))['result']
+        attempt = round_['_meta'][EXTENSION_ID]['events'][0]
+        accept = {
+            'status': 'accept',
+            'seq': 0,
+            'record_hash': 'a' * 64,
+            'host_ts': '2026-07-15T00:00:01.000Z',
+            'previous_hash': '0' * 64,
+        }
+        other = READ.replace('abc3', 'abc9')
+        retry = {'session_id': READ, 'origin': other, 'responses': {attempt['id']: accept}}
+        await client[1].send(_request(2, 'resources/read', retry, requestState=round_['requestState']))
+        await _next(client[0])
+        # end async with
+    assert tool.served == 0
     # end def
