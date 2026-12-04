@@ -35,6 +35,13 @@ Tracking spec `auditable-mcp/0.5`. The TypeScript SDK's 0.5.0 is the same change
   reported `replay-detected`.
 - Vendored spec 0.5, with `vectors/resource-read.json` reproduced by the conformance tests.
 
+### Fixed
+
+- **A signature sealed under 0.3 or 0.4 is read as base64url.** The verifier and a Level-2 host decoded the
+  signature of every version but the current one as standard base64, which only versions before 0.3 wrote, so a
+  signed record of an earlier session-scoped version did not verify. The TypeScript port also left such a record out
+  of the per-session `signer_seq` checks.
+
 ## 0.4.1 - 2026-12-02
 
 Tracking spec `auditable-mcp/0.4`. No record, digest or signature changes.

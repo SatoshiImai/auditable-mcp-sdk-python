@@ -7,8 +7,13 @@ from auditable_mcp import (
     SPEC_VERSION,
     AmcpSession,
     AuditHost,
+    Ed25519Signer,
     InProcessTransport,
+    KeyRegistry,
+    KeyRegistryVerifier,
+    Level,
     content_entries,
+    generate_tool_key,
     verify_ledger,
 )
 from auditable_mcp.storage.memory import InMemoryLedgerRepository
@@ -171,4 +176,26 @@ async def test_a_later_version_does_not_continue_an_earlier_session_left_open() 
         # end with
     resumed = await AuditHost.resume('p', repository=repository)
     assert resumed.spec_version == SPEC_VERSION
+    # end def
+
+
+async def test_a_signed_0_4_session_verifies_as_signed() -> None:
+    """A 0.4 event's signature is base64url, as every version's from 0.3 on (§5.1, §11.4)."""
+    key = generate_tool_key('tool-key')
+    registry = KeyRegistry()
+    registry.register_tool_key(key)
+    capability = {'spec_version': EARLIER_EMITTED_SPEC_VERSION, 'level': Level.L2}
+    host = AuditHost('a2a', capability, verifier=KeyRegistryVerifier(registry))
+    host.open_session(CALL)
+    session = AmcpSession(
+        InProcessTransport(host),
+        CALL,
+        signer=Ed25519Signer.from_tool_key(key),
+        spec_version=EARLIER_EMITTED_SPEC_VERSION,
+    )
+    async with session.action('tools.call', TARGET, mutates=False, egress=False):
+        pass
+        # end async with
+    assert host.anomalies() == []
+    assert verify_ledger(host.records(), signature_checker=KeyRegistryVerifier(registry).check).ok
     # end def
