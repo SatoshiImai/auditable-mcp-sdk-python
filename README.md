@@ -1,7 +1,7 @@
 # Auditable MCP SDK (Python)
 
 A protocol machine for [Auditable MCP](https://github.com/SatoshiImai/mcp-audit-extension)
-(`auditable-mcp/0.4`). It lets an MCP tool self-attest its internal domain operations (SQL queries,
+(`auditable-mcp/0.5`). It lets an MCP tool self-attest its internal domain operations (SQL queries,
 downstream API calls) and lets a host seal those attestations into a tamper-evident, hash-chained
 ledger.
 
@@ -21,6 +21,11 @@ What this SDK does:
   Round-Trip Requests under MCP 2026-07-28 (§6.4), and `audit/attempt` / `audit/outcome` under the
   `initialize` handshake (§6.5). Which one a call uses is read from the call.
 - Audit sessions (§6.3): the host issues one per `tools/call`, and every event of the call carries it.
+- Audited reads (§6.3, §6.6, §7.7): the host audits a `resources/read` of a resource an audited call's
+  result linked, in a session of its own whose `origin` names the call's; the tool seals serving the
+  content as a retrieval, and the host checks what the read delivered against it.
+- A session fixed at `auditable-mcp/0.4`, for a binding whose own version fixes its events there
+  (Auditable A2A 0.1). A partition's versions only move forward (§6.3).
 - The countersign: a host that declares it signs, signing what it sealed, and the tool and verifier
   checking it.
 - Ed25519 signing/verification, plus an AWS KMS adapter, behind an injection seam.
@@ -45,16 +50,16 @@ What it does not do (your concern, via adapters):
 
 ## Status
 
-Alpha, tracking `auditable-mcp/0.4`. The public API is unstable while the spec is a pre-1.0 draft.
+Alpha, tracking `auditable-mcp/0.5`. The public API is unstable while the spec is a pre-1.0 draft.
 
 ## Install
 
 Releases are published as tags of this repository, not to PyPI:
 
 ```bash
-pip install "auditable-mcp-sdk @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.1"         # core
-pip install "auditable-mcp-sdk[mcp] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.1"    # + the MCP wire binding (official mcp SDK)
-pip install "auditable-mcp-sdk[aws] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.4.1"    # + AWS KMS adapter (boto3)
+pip install "auditable-mcp-sdk @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.0"         # core
+pip install "auditable-mcp-sdk[mcp] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.0"    # + the MCP wire binding (official mcp SDK)
+pip install "auditable-mcp-sdk[aws] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.0"    # + AWS KMS adapter (boto3)
 ```
 
 Requires Python 3.12+.
@@ -78,7 +83,7 @@ make lint          # ruff + mypy --strict
   authorizes the domain action; it only protects ledger integrity.
 - Transport: the two sides talk over an `AuditTransport`. `InProcessTransport` connects them in the
   same process; a real deployment substitutes a wire transport.
-- Sessions: an audit session is one `tools/call` (§6.3). The host issues its id, closes it when the
+- Sessions: an audit session is one `tools/call`, or one audited `resources/read` (§6.3). The host issues its id, closes it when the
   call ends, and flags any attempt the call left without an outcome (`unresolved-attempt`).
 - Levels: Level 1 is self-reporting; Level 2 adds a detached signature and a per-session sequence.
   The only difference on the tool side is an injected signer, and on the host side an injected
@@ -536,6 +541,36 @@ Reference:
 - `AmcpSession(transport, session_id)` refuses a `session_id` that is not a lowercase, non-nil UUID
   with `AmcpUsageError` at construction.
 
+### 8a. Audited reads of linked resources
+
+A tool may answer with a `resource_link` and serve the content in a later `resources/read` (MCP
+2026-07-28). The receiver remembers the URI of each `resource_link` in the result of a call it audited
+under 0.5, with that call's session, and audits a read of such a URI on the same connection: it issues
+the read a session of its own and sends the call's session with it as `origin` (§6.3). A read of any
+other URI goes out unaudited. When the read ends, the receiver closes its session with the content the
+result delivered, and the host records `content-mismatch` where it differs from what the tool sealed
+(§7.7).
+
+On the tool's side the read's handler finds its call as a tool handler does, and serves the content as
+the read's retrieval:
+
+```python
+async def read_resource(context: Any, params: ReadResourceRequestParams) -> ReadResourceResult:
+    call = audit.call(context.request_id)  # a low-level `resources/read` handler
+    call.negotiate(TOOL_CAPABILITY)
+    session = AmcpSession(call, call.session_id, origin=call.origin)
+    async with session.retrieval({'kind': 'resource', 'ref': str(params.uri)}) as retrieval:
+        items = retrieval.served(load(params.uri))  # the content items, in the order the result carries them
+    return ReadResourceResult.model_validate({'contents': items})
+```
+
+`call.origin` is the call's session the host sent with the read; it is None for a read the host did not
+audit. A tool that records such a read in the degraded posture takes the origin from its own record of
+the URIs it returned and opens its own host's session with it (`self_hosted.open_session(sid,
+origin=...)`), closing it with `close_session(sid)`: the host a tool provides for itself receives no
+content and checks none (§7.7). `served` must be called before the body returns; a retrieval that did not
+call it is recorded `failed` and raises `AmcpUsageError`.
+
 ### 9. Over Streamable HTTP, and round affinity
 
 Under MCP 2026-07-28 the official Streamable HTTP handler serves each POST on its own, with no stream
@@ -544,7 +579,7 @@ app that wraps the official `StreamableHTTPSessionManager` and gives each audite
 its own: an in-memory stream pair with the tool's server running on it behind `McpAuditTransport`,
 built by a factory exactly as it is over stdio. The opening `tools/call` and every retry of the call
 are written into that connection, and each POST is answered with what the connection answers on its
-request id. It takes only a POST `tools/call` under 2026-07-28 that carries an audit `session_id`,
+request id. It takes only a POST `tools/call` or `resources/read` under 2026-07-28 that carries an audit `session_id`,
 carries the `Auditable-Mcp-Session` header, or echoes an `amcp.` `requestState`; everything else -
 discovery, `tools/list`, unaudited calls, the handshake era - reaches the official handler untouched.
 

@@ -13,7 +13,7 @@
     {
       "event": {
         "id": "00000000-0000-4000-8000-00000000000a",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:10.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -27,17 +27,17 @@
         "action_context_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "key_id": "tool-key-2026",
         "signer_seq": 0,
-        "signature": "I5ctrwkrxov1HKPDan1QWgk6CPfz9YUmUuK4IPHJCIAplxq7IOgR57MhmtICIKd0b5HCEGNlJiPqZlccsbKrBQ"
+        "signature": "0Cud5uXQteY2ZJLFUmo6KS0vBUXHr-y35tX85lMbmUyNXY9_Y0LYWQnGdhanUu0AjDUKQ3RPqzXlinY1q0AQBg"
       },
       "seq": 0,
       "host_ts": "2026-07-15T00:00:20.000Z",
       "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-      "record_hash": "2864f594bdd2cf09557a604c8df7e30877a4ce30b91ac5aad07066f5f5046502"
+      "record_hash": "a671aaee3d78b5b1bc518566da40c1da0bbe2ce3dd403d1d895c7c9f6652e5d7"
     },
     {
       "event": {
         "id": "00000000-0000-4000-8000-00000000000a",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:11.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -51,13 +51,13 @@
         "action_context_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "key_id": "tool-key-2026",
         "signer_seq": 1,
-        "signature": "Id1oJUlGOH2qoxTUlfK2yjQ_9hepGBMUg0pjXzQUJ_okNSwmSb331hZ6-pyQSk6v_miXY9JXI8PEJjUO128EDw"
+        "signature": "3QAwhDWnqeK5bB_pGRa85W6v-NX24afQ8adReRlSkeRCHPxDkP8Jopx79cbnQMUN0_T0rSDJEmNO0MLVvdTPDQ"
       },
       "seq": 1,
       "host_ts": "2026-07-15T00:00:21.000Z",
-      "previous_hash": "2864f594bdd2cf09557a604c8df7e30877a4ce30b91ac5aad07066f5f5046502",
-      "record_hash": "f575ea154953dff429bda621effc70e4f3591ceb268f03945e5a9489458ef95b"
+      "previous_hash": "a671aaee3d78b5b1bc518566da40c1da0bbe2ce3dd403d1d895c7c9f6652e5d7",
+      "record_hash": "214224c791e6dad64b1c1e07d31ff7538165f1aac7e899fe102ea1fbf46fffe1"
     }
   ],
-  "digest": "f575ea154953dff429bda621effc70e4f3591ceb268f03945e5a9489458ef95b"
+  "digest": "214224c791e6dad64b1c1e07d31ff7538165f1aac7e899fe102ea1fbf46fffe1"
 }

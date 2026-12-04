@@ -21,7 +21,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000014",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:20.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -34,7 +34,7 @@
         "outcome": "attempted",
         "key_id": "tool-key-2026",
         "signer_seq": 0,
-        "signature": "GT-XM38MQaoY8o3qvpg0kA7K6BDUEpkZTC5nqsT7pjPM1kqKmz3JzudtA3pU17mTpRcX8dwDWWozuTZkUzvQAQ"
+        "signature": "7x45LqsRN4cmGqg0wsQQgSVQS6jS1Er0ipB6eH1CZ5xQzM3BvoRzZR_BDttaWnV29h8LVuZj00EPlmm7HyT4BA"
       }
     },
     {
@@ -48,7 +48,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000015",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:21.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -61,7 +61,7 @@
         "outcome": "attempted",
         "key_id": "tool-key-2026",
         "signer_seq": 1,
-        "signature": "_nsuwUzZEKC8YvyGzd2QKZE0UiyohK-WZCa7iKrPXZXZKUYwSMlEBxtuxrrhdK2S5ecfXHXqDHvoCljdpHTPCg"
+        "signature": "XZoPv9K5I1gpT2YkcxcT_za_WlFmi9Pdd9btfrqA9pbG7QfGsWfVbhz4b28nQ7RBwsXz7_QLlIbRETmW3OBiBw"
       }
     },
     {
@@ -75,7 +75,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000014",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:20.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -88,7 +88,7 @@
         "outcome": "attempted",
         "key_id": "tool-key-2026",
         "signer_seq": 0,
-        "signature": "GT-XM38MQaoY8o3qvpg0kA7K6BDUEpkZTC5nqsT7pjPM1kqKmz3JzudtA3pU17mTpRcX8dwDWWozuTZkUzvQAQ"
+        "signature": "7x45LqsRN4cmGqg0wsQQgSVQS6jS1Er0ipB6eH1CZ5xQzM3BvoRzZR_BDttaWnV29h8LVuZj00EPlmm7HyT4BA"
       }
     },
     {
@@ -102,7 +102,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000015",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:21.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -115,7 +115,7 @@
         "outcome": "attempted",
         "key_id": "tool-key-2026",
         "signer_seq": 1,
-        "signature": "_nsuwUzZEKC8YvyGzd2QKZE0UiyohK-WZCa7iKrPXZXZKUYwSMlEBxtuxrrhdK2S5ecfXHXqDHvoCljdpHTPCg"
+        "signature": "XZoPv9K5I1gpT2YkcxcT_za_WlFmi9Pdd9btfrqA9pbG7QfGsWfVbhz4b28nQ7RBwsXz7_QLlIbRETmW3OBiBw"
       }
     },
     {
@@ -131,7 +131,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000016",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:22.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -144,7 +144,7 @@
         "outcome": "attempted",
         "key_id": "tool-key-2026",
         "signer_seq": 1,
-        "signature": "xKHMJ8CxvL461LuGAqlTOIs3jNvtOTaiL9vn0WvT_4WGvqwQeHbvcZrJ6e4pXoPAtpyExzxTV9hIT3PBseg_Aw"
+        "signature": "gBy49Hr3nTKcOyHaUuF-_2pup0QP4JhjIMZqd8_XDrmVx2PhKTSvGdZGCiSA6zmSMABAqqE05obcumH0lspdCw"
       }
     },
     {
@@ -157,7 +157,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000015",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:21.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -170,7 +170,7 @@
         "outcome": "success",
         "key_id": "tool-key-2026",
         "signer_seq": 2,
-        "signature": "oIO68eImQ40f00PSZUHdn-At5obFBf_Oo71wc2zwFkQSEqOqCz5fmzaLll6bOBij_ak5gBxFMkT27zTkRdNJAg"
+        "signature": "ufDO-A6G7En89s5euU8zkl9XFCCuJ0rJCnyPkeMLysVFhR27V4xdKl6gxQPwwIhkbbVdA-MuFzMVAHYZ1ve5Aw"
       }
     },
     {
@@ -185,7 +185,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000015",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:21.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -198,7 +198,7 @@
         "outcome": "failed",
         "key_id": "tool-key-2026",
         "signer_seq": 3,
-        "signature": "K-mVRLxYFHE-uJhjZgXK8B-pt8PG_ia3M7X0aWtCbl07NE0jAhbRCJixcxV2a4daLgVF_edh4yvt-4bNsS0uAg"
+        "signature": "YqSCU1qeh8OVW5DvB_cVwwBYoX2QMMXy06vDw9fCVtK1o_oTNBxEFD7HzlmSk6X5_2eAPjoVnxrweNDgsGPPCQ"
       }
     },
     {
@@ -211,7 +211,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000015",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:21.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -224,7 +224,7 @@
         "outcome": "success",
         "key_id": "tool-key-2026",
         "signer_seq": 2,
-        "signature": "oIO68eImQ40f00PSZUHdn-At5obFBf_Oo71wc2zwFkQSEqOqCz5fmzaLll6bOBij_ak5gBxFMkT27zTkRdNJAg"
+        "signature": "ufDO-A6G7En89s5euU8zkl9XFCCuJ0rJCnyPkeMLysVFhR27V4xdKl6gxQPwwIhkbbVdA-MuFzMVAHYZ1ve5Aw"
       }
     },
     {
@@ -237,7 +237,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000014",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:20.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -250,7 +250,7 @@
         "outcome": "success",
         "key_id": "tool-key-2026",
         "signer_seq": 4,
-        "signature": "XXeCzJ9ahYOHkdRKYmgWuA3zOftJA-IxjYRwEN2Ko8T92s3TPNE7QtQb38JRTFhqbkrJZLbth48Du3Ai3cnmBQ"
+        "signature": "G9yleo7lVMQwkGT_zYXVgXa7gTxI4XFGRIR2389nihIMgZTCuqypCHzouF9UeQxZYdLB0RgFu-RCxdfXJz4QCg"
       }
     },
     {
@@ -264,7 +264,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000017",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:23.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -277,7 +277,7 @@
         "outcome": "attempted",
         "key_id": "tool-key-2026",
         "signer_seq": 5,
-        "signature": "cyJrtWNC0EaIGTjTMkyBsxMpIXhMH50sZjf4Mh7Jr-9-zRzr-7G0XkW_vqnrZS1JWpK-gDaDuem9oQPh77uGDQ"
+        "signature": "PbLx9nMksKig5QY4xU4C1TyMcMtN-_L-6EB2TrMhvvT4hxF2JYrVHcXXc7eSqW5aKyFoyhRyRACI49f5nTe-DQ"
       }
     },
     {
@@ -290,7 +290,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000017",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:23.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -304,7 +304,7 @@
         "reason": "host-unavailable",
         "key_id": "tool-key-2026",
         "signer_seq": 6,
-        "signature": "is8k0lTkdAkQLuh8FgD-N13PUGwndkwZ7ziOkLYnCI_3RPgKNnNbh_LgtCAciCvKpwwlXk7f51nqyZyXLjHNDg"
+        "signature": "XK-6UgLklWFzcY7i3-dmtbVxPOf76DuGRTPC_xpqwUwCbLivGjQtpuBkIoiPYrVnA89klIUXS8t44SGbY8OaBw"
       }
     },
     {
@@ -320,7 +320,7 @@
       },
       "event": {
         "id": "00000000-0000-4000-8000-000000000017",
-        "spec_version": "auditable-mcp/0.4",
+        "spec_version": "auditable-mcp/0.5",
         "ts": "2026-07-15T00:00:23.000Z",
         "session_id": "0198f3a2-5c1e-7000-8000-00000000abc2",
         "action_type": "db.write",
@@ -333,7 +333,7 @@
         "outcome": "attempted",
         "key_id": "tool-key-2026",
         "signer_seq": 5,
-        "signature": "cyJrtWNC0EaIGTjTMkyBsxMpIXhMH50sZjf4Mh7Jr-9-zRzr-7G0XkW_vqnrZS1JWpK-gDaDuem9oQPh77uGDQ"
+        "signature": "PbLx9nMksKig5QY4xU4C1TyMcMtN-_L-6EB2TrMhvvT4hxF2JYrVHcXXc7eSqW5aKyFoyhRyRACI49f5nTe-DQ"
       }
     }
   ]

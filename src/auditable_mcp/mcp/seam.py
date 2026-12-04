@@ -74,6 +74,7 @@ from auditable_mcp.capability import NegotiationOutcome, NegotiationResult, nego
 from auditable_mcp.mcp.declaration import capability_of, declare_into
 from auditable_mcp.models import (
     EXTENSION_ID,
+    SPEC_VERSION,
     WIRE,
     AcceptResponse,
     AttemptResponse,
@@ -90,6 +91,11 @@ logger = logging.getLogger(__name__)
 ATTEMPT_METHOD: Final = 'audit/attempt'
 OUTCOME_METHOD: Final = 'audit/outcome'
 TOOLS_CALL_METHOD: Final = 'tools/call'
+RESOURCES_READ_METHOD: Final = 'resources/read'
+# The requests an audit session can ride: a call, and a read of a resource a call's result linked (§6.3).
+AUDITED_METHODS: Final = (TOOLS_CALL_METHOD, RESOURCES_READ_METHOD)
+# A content item of a tool result that names a resource by its URI (MCP `resource_link`).
+RESOURCE_LINK_TYPE: Final = 'resource_link'
 CANCELLED_METHOD: Final = 'notifications/cancelled'
 INITIALIZE_METHOD: Final = 'initialize'
 DISCOVER_METHOD: Final = 'server/discover'
@@ -676,6 +682,8 @@ class _AuditSession:
 
     session_id: str
     host_capability: AuditCapability | None
+    # For a read: the session of the call whose result linked the resource, as the host sent it (§6.3).
+    origin: str | None = None
     numbering: SessionNumbering = field(default_factory=SessionNumbering)
     # Requests of the call in flight on this connection.
     live: int = 0
@@ -694,6 +702,8 @@ class _ToolCall:
     # The session a tool that degrades records under: minted here, never the peer's (§6.2, §6.3).
     own_session_id: str
     task_augmented: bool
+    # A read without an `origin`, or a call with one: unnegotiated, whatever the declarations (§6.2).
+    origin_misplaced: bool
     # The id the final result goes out on: the original, or under §6.4 the latest retry's. None while
     # a round is out and its retry has not come - there is nothing to answer on.
     current_id: RequestId | None
@@ -732,7 +742,7 @@ class _ToolCall:
 
 
 class McpAuditCall:
-    """The tool's audit transport for one `tools/call` (§6.3): an `AuditTransport` for that call alone.
+    """The tool's audit transport for one `tools/call` or `resources/read` (§6.3): an `AuditTransport` for it alone.
 
     Obtain it from `McpAuditTransport.call` with the request id the MCP handler is serving. Its
     `session_id` is the audit session the host issued for the call once the call is audit-negotiated,
@@ -749,6 +759,20 @@ class McpAuditCall:
     def session_id(self) -> str:
         """The audit session every event of this call carries (§6.3)."""
         return self._call.session_id
+        # end def
+
+    @property
+    def origin(self) -> str | None:
+        """For an audit-negotiated read, the session of the call whose result linked the resource (§6.3).
+
+        `AmcpSession` takes it as its `origin`, and the read's retrieval carries it (§6.6). None for a call,
+        and for a read the host did not audit; a tool that records such a read in the degraded posture
+        takes the origin from its own record of the URIs it returned (§6.2).
+        """
+        if self._call.negotiated and self._call.audit is not None:
+            return self._call.audit.origin
+            # end if
+        return None
         # end def
 
     @property
@@ -820,7 +844,7 @@ class McpAuditCall:
             raise HandshakeNotSeenError('the peer has not sent `initialize` yet; negotiate after the handshake (§6.1)')
             # end if
         result = negotiate(self._call.host_capability, offered)
-        if self._call.audit is None or self._call.task_augmented:
+        if self._call.audit is None or self._call.task_augmented or self._call.origin_misplaced:
             result = _without_session(result)
             # end if
         self._call.negotiated = result.negotiated
@@ -1085,9 +1109,15 @@ class McpAuditTransport(_FrameSeam):
         except ValidationError:
             request_meta = None
             # end try
-        if request_meta is None or call.audit is None or request_meta.session_id != call.audit.session_id:
-            # A retry that does not name this call's session answers none of the round's attempts, and
-            # each is read as unanswered, which fails it closed (§6.4).
+        if (
+            request_meta is None
+            or call.audit is None
+            or request_meta.session_id != call.audit.session_id
+            or request_meta.origin != call.audit.origin
+        ):
+            # A retry that does not name this call's session, or a read's retry that does not carry its
+            # `origin`, answers none of the round's attempts, and each is read as unanswered, which fails it
+            # closed (§6.3, §6.4).
             logger.warning('a retry of tools/call %s did not carry its audit session', call.original_id)
             responses: dict[str, AttemptResponse] = {}
         else:
@@ -1115,7 +1145,7 @@ class McpAuditTransport(_FrameSeam):
             self._read_handshake(frame.method, frame.params)
             return frame
             # end if
-        if isinstance(frame, JSONRPCRequest) and frame.method == TOOLS_CALL_METHOD:
+        if isinstance(frame, JSONRPCRequest) and frame.method in AUDITED_METHODS:
             return await self._take_call(frame, _request_of(metadata))
             # end if
         if isinstance(frame, JSONRPCResponse | JSONRPCError) and isinstance(frame.id, str):
@@ -1166,17 +1196,19 @@ class McpAuditTransport(_FrameSeam):
         modern = _is_modern(params)
         meta = _meta_of(params)
         try:
-            issued: str | None = AuditRequestMeta.model_validate(meta.get(EXTENSION_ID), context=WIRE).session_id
+            carried: AuditRequestMeta | None = AuditRequestMeta.model_validate(meta.get(EXTENSION_ID), context=WIRE)
         except ValidationError:
-            issued = None
+            carried = None
             # end try
+        issued = carried.session_id if carried is not None else None
         declared = capability_of(meta.get(CLIENT_CAPABILITIES_META_KEY)) if modern else self._handshake_capability
         audit: _AuditSession | None = None
         if issued is not None:
             audit = self._sessions.get(issued)
             if audit is None:
                 # §6.1, §6.4: the comparison is made against the declaration of the call's first request.
-                audit = _AuditSession(session_id=issued, host_capability=declared)
+                origin = carried.origin if carried is not None and frame.method == RESOURCES_READ_METHOD else None
+                audit = _AuditSession(session_id=issued, host_capability=declared, origin=origin)
                 self._sessions[issued] = audit
                 # end if
             self._idle.pop(issued, None)
@@ -1189,6 +1221,8 @@ class McpAuditTransport(_FrameSeam):
             audit=audit,
             own_session_id=new_session_id(),
             task_augmented=isinstance(params.get(TASK), dict),
+            origin_misplaced=carried is not None
+            and (frame.method == RESOURCES_READ_METHOD) == (carried.origin is None),
             current_id=frame.id,
             ids={_key(frame.id)},
             request=request,
@@ -1491,7 +1525,7 @@ class _Lane:
 
 @dataclass
 class _HostCall:
-    """A `tools/call` this host sent, and the audit session it issued for it (§6.3)."""
+    """A `tools/call` or a read this host sent, and the audit session it issued for it (§6.3)."""
 
     original_id: RequestId
     params: dict[str, Any]
@@ -1508,6 +1542,22 @@ class _HostCall:
     # The per-request transport headers of the latest request the client sent for the call (`Mcp-Method`,
     # `Mcp-Name`, every `Mcp-Param-*`), which each retry this seam builds repeats (§6.4).
     headers: dict[str, str] | None = None
+    method: str = TOOLS_CALL_METHOD
+    # For a read: the session of the call whose result linked the resource, sent with every request (§6.3).
+    origin: str | None = None
+
+    def audit_meta(self, responses: dict[str, dict[str, object]] | None = None) -> dict[str, object]:
+        """This extension's `_meta` member for a request of the call: its session, origin, and answers (§6.3, §6.4)."""
+        meta: dict[str, object] = {fields.SESSION_ID: self.session_id}
+        if self.origin is not None:
+            meta[fields.ORIGIN] = self.origin
+            # end if
+        if responses is not None:
+            meta[fields.RESPONSES] = responses
+            # end if
+        return meta
+        # end def
+
     # end class
 
 
@@ -1602,6 +1652,11 @@ class McpAuditReceiver(_FrameSeam):
         # Outcomes received per session and not yet handed to the endpoint, for what closing reports.
         self._owed: dict[str, int] = {}
         self._handshake_read = False
+        # The URI of each resource a result of a call audited under this version linked, with that call's
+        # session: the reads this host audits, on this connection to the server that returned it (§6.2, §6.3).
+        self._linked: dict[str, str] = {}
+        # Whether the tool's handshake declaration fits this host's: only then are its calls audited (§6.1, §6.2).
+        self._tool_negotiated = False
         # end def
 
     def _open_lane(self) -> _Lane:
@@ -1695,13 +1750,13 @@ class McpAuditReceiver(_FrameSeam):
         if params is not None:
             self._declare(frame.method, params)
             # end if
-        if frame.method != TOOLS_CALL_METHOD or params is None:
+        if frame.method not in AUDITED_METHODS or params is None:
             return frame
             # end if
         if not isinstance(params.get(META, {}), dict):
             # A `_meta` that is not an object has no room for the audit session, and rewriting it would
             # change the client's request; the call goes out as ordinary MCP, unaudited and untracked.
-            logger.warning('tools/call %s carries a `_meta` that is not an object; it is not audited', frame.id)
+            logger.warning('%s %s carries a `_meta` that is not an object; it is not audited', frame.method, frame.id)
             return frame
             # end if
         state = params.get(REQUEST_STATE)
@@ -1716,23 +1771,37 @@ class McpAuditReceiver(_FrameSeam):
             held.client_id = frame.id
             self._calls[_key(frame.id)] = held
             meta = params.setdefault(META, {})
-            meta[EXTENSION_ID] = {fields.SESSION_ID: held.session_id, fields.RESPONSES: responses}
+            meta[EXTENSION_ID] = held.audit_meta(responses)
             return frame
             # end if
         if isinstance(params.get(TASK), dict):
             # §6.4: this version does not audit a task-augmented call, so it carries no audit session.
             return frame
             # end if
-        session_id = self._endpoint.open_session()
-        params.setdefault(META, {})[EXTENSION_ID] = {fields.SESSION_ID: session_id}
-        self._calls[_key(frame.id)] = _HostCall(
+        origin: str | None = None
+        if frame.method == RESOURCES_READ_METHOD:
+            uri = params.get('uri')
+            origin = self._linked.get(uri) if isinstance(uri, str) else None
+            if origin is None:
+                # A resource no call audited here linked: the read is not audited (§6.2).
+                return frame
+                # end if
+            session_id = self._endpoint.open_session(origin=origin)
+        else:
+            session_id = self._endpoint.open_session()
+            # end if
+        call = _HostCall(
             original_id=frame.id,
             params=deepcopy(params),
             session_id=session_id,
             current_id=frame.id,
             client_id=frame.id,
             lane=self._open_lane(),
+            method=frame.method,
+            origin=origin,
         )
+        params.setdefault(META, {})[EXTENSION_ID] = call.audit_meta()
+        self._calls[_key(frame.id)] = call
         return frame
         # end def
 
@@ -1743,7 +1812,7 @@ class McpAuditReceiver(_FrameSeam):
         the affinity header. The headers of the latest request the client sent for the call are
         remembered for the retries this seam builds. A transport without per-request headers ignores them.
         """
-        if not isinstance(frame, JSONRPCRequest) or frame.method != TOOLS_CALL_METHOD:
+        if not isinstance(frame, JSONRPCRequest) or frame.method not in AUDITED_METHODS:
             return metadata
             # end if
         call = self._calls.get(_key(frame.id))
@@ -1877,7 +1946,7 @@ class McpAuditReceiver(_FrameSeam):
         ):
             self._handshake_id = None
             self._handshake_read = True
-            self._check_declaration(frame.result.get('capabilities'))
+            self._tool_negotiated = self._check_declaration(frame.result.get('capabilities'))
             return frame
             # end if
         if isinstance(frame, JSONRPCResponse | JSONRPCError):
@@ -1891,6 +1960,10 @@ class McpAuditReceiver(_FrameSeam):
                 # session follow in the session's lane, behind the audit work already queued there: the
                 # session ends when that is done (§6.3), but the client does not wait on the host's audit.
                 self._detach(call)
+                if isinstance(frame, JSONRPCResponse) and isinstance(frame.result, dict):
+                    # Before the client has the result, so a read of a link it carries is audited (§6.3).
+                    self._remember_links(call, frame.result)
+                    # end if
                 self._dispatch(call.lane, partial(self._conclude, call, frame))
                 if isinstance(frame, JSONRPCError):
                     return JSONRPCError(jsonrpc='2.0', id=call.client_id, error=frame.error)
@@ -1905,8 +1978,8 @@ class McpAuditReceiver(_FrameSeam):
         return frame
         # end def
 
-    def _check_declaration(self, capabilities: object) -> None:
-        """Warn when the tool's handshake declaration does not meet this host's requirement (§6.1, §6.2).
+    def _check_declaration(self, capabilities: object) -> bool:
+        """Warn when the tool's handshake declaration misses this host's requirement; whether it fits (§6.1, §6.2).
 
         The binding cannot refuse the connection for the host: whether an unaudited tool may be called
         is the host's decision, made on `capability_of(result.capabilities)`. What the binding owes it
@@ -1919,7 +1992,7 @@ class McpAuditReceiver(_FrameSeam):
                 'its calls are not audited',
                 NegotiationOutcome.UNDECLARED,
             )
-            return
+            return False
             # end if
         fit = negotiate(self._endpoint.capability, declared)
         if not fit.negotiated:
@@ -1934,17 +2007,44 @@ class McpAuditReceiver(_FrameSeam):
                 fit.countersign_fit,
             )
             # end if
+        return fit.negotiated
+        # end def
+
+    def _remember_links(self, call: _HostCall, result: dict[str, Any]) -> None:
+        """Note each resource a call's result links, with its session, where this host audits reads (§6.2, §6.3)."""
+        # A call is audited when the tool's declaration fits this host's, and reads are audited from this version on.
+        if (
+            call.method != TOOLS_CALL_METHOD
+            or not self._tool_negotiated
+            or self._endpoint.capability.spec_version != SPEC_VERSION
+        ):
+            return
+            # end if
+        content = result.get('content')
+        for item in content if isinstance(content, list) else []:
+            if isinstance(item, dict) and item.get('type') == RESOURCE_LINK_TYPE and isinstance(item.get('uri'), str):
+                self._linked.pop(item['uri'], None)
+                self._linked[item['uri']] = call.session_id
+                # end if
+            # end for
+        # The most recent links are kept, as many as the idle sessions a connection keeps.
+        while len(self._linked) > MAX_IDLE_SESSIONS:
+            del self._linked[next(iter(self._linked))]
+            # end while
         # end def
 
     async def _conclude(self, call: _HostCall, frame: JSONRPCResponse | JSONRPCError) -> None:
         """Seal what the call's answer carries, then end the call (§6.3, §6.4); the client already has it."""
+        content: list[dict[str, object]] = []
         if isinstance(frame, JSONRPCResponse) and isinstance(frame.result, dict):
             for event in self._events_of(frame.result, call):
                 # A final result carries outcomes only; an attempt in it is refused as one (§6.4).
                 await self._seal_outcome(event, call.session_id)
                 # end for
+            delivered = frame.result.get('contents')
+            content = list(delivered) if isinstance(delivered, list) else []
             # end if
-        await self._close(call)
+        await self._close(call, content)
         # end def
 
     async def _follow(self, call: _HostCall, frame: JSONRPCResponse | JSONRPCError) -> None:
@@ -2015,13 +2115,13 @@ class McpAuditReceiver(_FrameSeam):
         self._calls[_key(retry_id)] = call
         params = deepcopy(call.params)
         params[REQUEST_STATE] = state
-        params.setdefault(META, {})[EXTENSION_ID] = {fields.SESSION_ID: call.session_id, fields.RESPONSES: responses}
+        params.setdefault(META, {})[EXTENSION_ID] = call.audit_meta(responses)
         # A retry is the same request, so it repeats the request metadata headers of the one it repeats,
         # and carries the call's session in the affinity header like every request of the call (§6.4).
         headers = with_affinity_header(call.headers, call.session_id)
         try:
             await self._send_frame(
-                JSONRPCRequest(jsonrpc='2.0', id=retry_id, method=TOOLS_CALL_METHOD, params=params),
+                JSONRPCRequest(jsonrpc='2.0', id=retry_id, method=call.method, params=params),
                 metadata=ClientMessageMetadata(headers=headers),
             )
         except (BrokenResourceError, ClosedResourceError):
@@ -2126,10 +2226,18 @@ class McpAuditReceiver(_FrameSeam):
         return list(events)
         # end def
 
-    async def _close(self, call: _HostCall) -> None:
-        """Close the call's session, recording any unresolved attempt, and stop its lane (§6.3)."""
+    async def _close(self, call: _HostCall, content: list[dict[str, object]] | None = None) -> None:
+        """Close the call's session, recording any unresolved attempt, and stop its lane (§6.3).
+
+        A read's session is closed with the content its final result delivered, or with none when it ended
+        without one, for the host to check against the sealed retrieval (§7.7).
+        """
         try:
-            await self._endpoint.close_session(call.session_id)
+            if call.origin is None:
+                await self._endpoint.close_session(call.session_id)
+            else:
+                await self._endpoint.close_session(call.session_id, content if content is not None else [])
+                # end if
         finally:
             call.lane.send.close()
             self._concluding.pop(id(call), None)
@@ -2245,7 +2353,12 @@ class McpAuditReceiver(_FrameSeam):
                 # end if
             # Idempotent: a session its lane already closed is not closed twice.
             with anyio.move_on_after(self._request_timeout, shield=True) as scope:
-                await self._endpoint.close_session(call.session_id)
+                if call.origin is None:
+                    await self._endpoint.close_session(call.session_id)
+                else:
+                    # A read that ended without its result delivered no content (§7.7).
+                    await self._endpoint.close_session(call.session_id, [])
+                    # end if
                 # end with
             if scope.cancelled_caught:
                 logger.warning(

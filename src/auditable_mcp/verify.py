@@ -631,6 +631,7 @@ def verify_ledger(
         if record.seq not in already and (error := _sealed_error(adapter.event_of(record.event))) is not None
     ]
     schema_issues.extend(_version_regressions(records, adapter))
+    schema_issues.extend(_retrieval_issues(records, adapter))
     if not schema_issues:
         return report
         # end if
@@ -676,6 +677,59 @@ def _version_regressions(records: list[SealedRecord], adapter: RecordAdapter) ->
             )
         else:
             latest, latest_version = rank, str(version)
+            # end if
+        # end for
+    return issues
+    # end def
+
+
+def _retrieval_issues(records: list[SealedRecord], adapter: RecordAdapter) -> list[VerifyIssue]:
+    """The per-session retrieval checks a verifier makes from the ledger alone (§11.4).
+
+    Counted over attempts and the outcomes that correlate to a sealed attempt, since an aborted outcome with
+    none accounts for a refusal (§7.2): a session holding more than one retrieval attempt id, or more than one
+    `origin`, is `replay-detected`. Whether a session was a read's is not in the ledger.
+
+    Args:
+        records: The sealed records in append order.
+        adapter: Reads each record's correlation key, attempt flag, and embedded a-MCP event.
+
+    Returns:
+        One `replay-detected` issue per condition per session, in session order.
+    """
+    attempts: set[object] = set()
+    retrieval_ids: dict[str, set[str]] = {}
+    origins: dict[str, set[str]] = {}
+    for record in records:
+        key = adapter.id_of(record.event)
+        if adapter.is_attempt(record.event):
+            attempts.add(key)
+        elif key not in attempts:
+            continue
+            # end if
+        inner = adapter.event_of(record.event)
+        if not isinstance(inner, Mapping):
+            continue
+            # end if
+        origin = inner.get(fields.ORIGIN)
+        session_id = inner.get(fields.SESSION_ID)
+        if not isinstance(origin, str) or not isinstance(session_id, str):
+            continue
+            # end if
+        retrieval_ids.setdefault(session_id, set()).add(str(inner.get(fields.ID)))
+        origins.setdefault(session_id, set()).add(origin)
+        # end for
+    issues: list[VerifyIssue] = []
+    for session_id in sorted(retrieval_ids):
+        if len(retrieval_ids[session_id]) > 1:
+            issues.append(
+                VerifyIssue(seq=None, kind=REPLAY_DETECTED, detail=f'session {session_id}: more than one retrieval')
+            )
+            # end if
+        if len(origins[session_id]) > 1:
+            issues.append(
+                VerifyIssue(seq=None, kind=REPLAY_DETECTED, detail=f'session {session_id}: more than one origin')
+            )
             # end if
         # end for
     return issues

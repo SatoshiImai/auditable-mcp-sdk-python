@@ -50,6 +50,11 @@ _ONLY_IN_TYPESCRIPT: Final[dict[str, str]] = {
     'audit_result_meta_schema': 'a Zod schema; Python validates through the pydantic model',
     'target_resource_schema': 'a Zod schema; Python validates through the pydantic model',
     'unavailable_response_schema': 'a Zod schema; Python validates through the pydantic model',
+    'audit_event_v04_schema': 'a Zod schema; Python validates through the pydantic model',
+    'content_entry_schema': 'a Zod schema; Python validates through the pydantic model',
+    'ContentDigest': 'the type of an entry `contentEntries` returns; Python returns a plain dict',
+    'ContentItem': 'the type of a content item; Python takes a plain mapping',
+    'EmittedSpecVersion': 'the union of `EMITTED_SPEC_VERSIONS`; Python takes a plain str',
 }
 
 

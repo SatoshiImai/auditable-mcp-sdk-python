@@ -20,6 +20,8 @@ from auditable_mcp import (
     UnaccountedSignerSeq,
     canonicalize,
     compute_record_hash,
+    content_entries,
+    item_bytes,
     sha256_hex,
     unaccounted_signer_seq,
     verify_ledger,
@@ -35,6 +37,8 @@ from auditable_mcp.l2 import (
 )
 
 _VECTORS_DIR = Path(__file__).resolve().parents[2] / 'spec' / 'vectors'
+# The session a read vector uses when none of its steps names one.
+_READ_SESSION = '0198f3a2-5c1e-7000-8000-00000000abc3'
 
 
 def _published_key(chain: dict[str, Any], key_id: str) -> Ed25519PublicKey:
@@ -256,5 +260,46 @@ def test_verifier_cases_report_exactly_the_pinned_anomaly_kinds() -> None:
             countersignature_required=options.get('countersignature_required', False),
         )
         assert sorted(issue.kind for issue in report.issues) == case['expect_kinds'], case['name']
+        # end for
+    # end def
+
+
+def test_resource_read_items_have_exactly_the_pinned_bytes_and_entries() -> None:
+    """§6.6: the bytes of each content item, and the entry a success outcome reports for it."""
+    vector = json.loads((_VECTORS_DIR / 'resource-read.json').read_text(encoding='utf-8'))
+    for case in vector['contents']:
+        assert item_bytes(case['item']).hex() == case['bytes_hex'], case['name']
+        assert content_entries([case['item']]) == [case['entry']], case['name']
+        # end for
+    # end def
+
+
+async def test_resource_read_sessions_decide_and_check_content_as_pinned() -> None:
+    """§6.3, §7.1 step 4a, §7.7: each read session step by step, then the host's check of what it delivered."""
+    vector = json.loads((_VECTORS_DIR / 'resource-read.json').read_text(encoding='utf-8'))
+    for case in vector['sessions']:
+        host = AuditHost('read', clock=_VectorClock())
+        session_id = case['steps'][0]['event']['session_id'] if case['steps'] else _READ_SESSION
+        host.open_session(session_id, origin=case['origin'])
+        for step in case['steps']:
+            expected = step['expect']
+            before_anomalies, before_records = len(host.anomalies()), len(host.records())
+            if step['channel'] == 'attempt':
+                wire = (await host.handle_attempt(step['event'], session_id=session_id)).to_wire()
+                for member in ('status', 'reason'):
+                    if member in expected:
+                        assert wire.get(member) == expected[member], step['name']
+                        # end if
+                    # end for
+            else:
+                await host.handle_outcome(step['event'], session_id=session_id)
+                assert (len(host.records()) > before_records) == expected['sealed'], step['name']
+                # end if
+            new_kinds = [anomaly.kind for anomaly in host.anomalies()[before_anomalies:]]
+            assert new_kinds == expected['anomalies'], step['name']
+            # end for
+        before_close = len(host.anomalies())
+        await host.close_session(session_id, content=case['served'])
+        assert [anomaly.kind for anomaly in host.anomalies()[before_close:]] == case['close_anomalies'], case['name']
         # end for
     # end def

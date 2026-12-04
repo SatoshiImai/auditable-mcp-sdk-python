@@ -23,11 +23,17 @@ ACTION_CONTEXT_SALTED_HASH = 'action_context_salted_hash'
 SIGNER_SEQ = 'signer_seq'
 KEY_ID = 'key_id'
 SIGNATURE = 'signature'
+ORIGIN = 'origin'
+CONTENTS = 'contents'
 
 # target_resource (§4).
 KIND = 'kind'
 REF = 'ref'
 SCOPE_HINT = 'scope_hint'
+
+# contents entry (§6.6).
+HASH = 'hash'
+SIZE = 'size'
 
 # Attempt response (§7.1). `reason` is shared with the event above.
 STATUS = 'status'
