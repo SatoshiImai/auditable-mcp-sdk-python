@@ -10,6 +10,7 @@ fleet.
 """
 
 from collections.abc import Mapping
+from typing import Final
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
@@ -23,8 +24,10 @@ from auditable_mcp.encoding import b64_standard_decode, b64url_decode
 from auditable_mcp.l2.algorithms import KeyRole, SignatureAlgorithm
 from auditable_mcp.l2.keys import KeyRegistry, RegisteredKey
 from auditable_mcp.l2.signing import signature_payload
-from auditable_mcp.models import KNOWN_SPEC_VERSIONS, SPEC_VERSION, RejectReason
+from auditable_mcp.models import RejectReason
 
+# The versions that encoded a signature as standard base64 with padding; base64url from v0.3 on (§11.4).
+_STANDARD_BASE64_VERSIONS: Final = frozenset({'auditable-mcp/0.1', 'auditable-mcp/0.1.1', 'auditable-mcp/0.2'})
 # An ES256 wire signature is the fixed 64-byte r||s form (§5.1).
 _P256_RAW_SIGNATURE_LEN = 64
 
@@ -32,11 +35,10 @@ _P256_RAW_SIGNATURE_LEN = 64
 def _decode_signature(event: dict[str, object]) -> bytes | None:
     """Return the event's decoded signature, or None if absent or malformed.
 
-    A current event carries base64url without padding (§5.1). A record sealed under an earlier published
-    version is decoded as that version encoded it, standard base64 with padding (§11.4).
+    An event carries base64url without padding (§5.1). A record sealed before v0.3 is decoded as those versions
+    encoded it, standard base64 with padding (§11.4).
     """
-    version = event.get(fields.SPEC_VERSION)
-    if version != SPEC_VERSION and version in KNOWN_SPEC_VERSIONS:
+    if event.get(fields.SPEC_VERSION) in _STANDARD_BASE64_VERSIONS:
         return b64_standard_decode(event.get(fields.SIGNATURE))
         # end if
     return b64url_decode(event.get(fields.SIGNATURE))

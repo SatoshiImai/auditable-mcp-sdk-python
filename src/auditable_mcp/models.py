@@ -29,7 +29,11 @@ from auditable_mcp.canonical import MAX_SAFE_INTEGER, has_lone_surrogate
 from auditable_mcp.salted_hash import SALTED_HASH_PATTERN
 
 # The only spec version defined by this contract; a mismatch is a hard validation error.
-SPEC_VERSION: Literal['auditable-mcp/0.4'] = 'auditable-mcp/0.4'
+SPEC_VERSION: Literal['auditable-mcp/0.5'] = 'auditable-mcp/0.5'
+# The versions this SDK emits and ingests: the current one, and 0.4 for a binding whose own version fixes
+# its events at 0.4 (Auditable A2A 0.1). A host fixes a session's version when it issues it (§6.3).
+EARLIER_EMITTED_SPEC_VERSION: Final = 'auditable-mcp/0.4'
+EMITTED_SPEC_VERSIONS: Final = (EARLIER_EMITTED_SPEC_VERSION, SPEC_VERSION)
 
 # The [SEP-2133] extension identifier: the key of the capability object in the `extensions` member of
 # ClientCapabilities (host) or ServerCapabilities (tool), and of this extension's `_meta` objects
@@ -247,7 +251,30 @@ class _SessionAuditEvent(WireModel):
     # end class
 
 
-class AuditEvent(_SessionAuditEvent):
+class _SaltedAuditEvent(_SessionAuditEvent):
+    """The fields an event has carried since 0.4: the salted hash of its context (§4.3)."""
+
+    action_context_salted_hash: str | None = Field(default=None, pattern=SALTED_HASH_PATTERN)
+    # end class
+
+
+class AuditEventV04(_SaltedAuditEvent):
+    """An event under `auditable-mcp/0.4`, which a binding fixed at that version still emits and ingests."""
+
+    spec_version: Literal['auditable-mcp/0.4']
+    # end class
+
+
+class ContentEntry(WireModel):
+    """The digest and size of one item a retrieval served (§6.6)."""
+
+    hash: str = Field(pattern=CONTEXT_HASH_PATTERN)
+    size: JsonCount
+    uri_salted_hash: str | None = Field(default=None, pattern=SALTED_HASH_PATTERN)
+    # end class
+
+
+class AuditEvent(_SaltedAuditEvent):
     """One audit record describing one internal operation (§4).
 
     The Level-2 fields (`signer_seq`, `key_id`, `signature`) are optional so a single model serves
@@ -256,8 +283,31 @@ class AuditEvent(_SessionAuditEvent):
     """
 
     # REQUIRED and hashed into the canonical bytes (§4): a defaulted-in version would fork the chain.
-    spec_version: Literal['auditable-mcp/0.4']
-    action_context_salted_hash: str | None = Field(default=None, pattern=SALTED_HASH_PATTERN)
+    spec_version: Literal['auditable-mcp/0.5']
+    # The session of the call whose result named the resource, on a retrieval's events only (§6.3, §6.6).
+    origin: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
+    # The digest and size of each item served, on a retrieval's success outcome only (§6.6).
+    contents: list[ContentEntry] | None = None
+
+    @model_validator(mode='after')
+    def _contents_only_on_a_retrieval_success(self) -> 'AuditEvent':
+        """`contents` appears exactly on a retrieval's success outcome (§6.6)."""
+        retrieval_success = self.origin is not None and self.outcome == Outcome.SUCCESS
+        if (self.contents is not None) != retrieval_success:
+            raise ValueError('contents appear on the success outcome of a retrieval, and only there (§6.6)')
+            # end if
+        return self
+        # end def
+
+    @model_validator(mode='after')
+    def _origin_names_another_session(self) -> 'AuditEvent':
+        """`origin` names another session than the event's own (§6.3)."""
+        if self.origin is not None and self.origin == self.session_id:
+            raise ValueError("origin equals the event's own session_id (§6.3)")
+            # end if
+        return self
+        # end def
+
     # end class
 
 
@@ -282,6 +332,7 @@ KNOWN_SPEC_VERSIONS = (
     'auditable-mcp/0.2',
     'auditable-mcp/0.3',
     'auditable-mcp/0.4',
+    'auditable-mcp/0.5',
 )
 _EARLIER_SPEC_VERSIONS = KNOWN_SPEC_VERSIONS[:-1]
 
@@ -432,13 +483,15 @@ AttemptResponse = Annotated[
 
 
 class AuditRequestMeta(WireModel):
-    """What the host puts in a tools/call's `_meta` under the extension identifier (§6.3, §6.4).
+    """What the host puts in a tools/call's or an audited read's `_meta` under the extension identifier (§6.3, §6.4).
 
     `session_id` names the audit session on every request of the call; `responses` answers, on a
     retry, every attempt of the round before, keyed by the attempt's `id`.
     """
 
     session_id: str = Field(pattern=SESSION_ID_PATTERN)
+    # For a read: the session of the call from whose result the host took the URI (§6.3).
+    origin: str | None = Field(default=None, pattern=SESSION_ID_PATTERN)
     responses: dict[Annotated[str, Field(pattern=UUID_PATTERN)], AttemptResponse] | None = None
     # end class
 
@@ -468,20 +521,41 @@ def _first_error(model: type[BaseModel], event: object) -> str | None:
     # end def
 
 
-def first_validation_error(event: object) -> str | None:
-    """Return the first structural validation message for `event` as a wire AuditEvent, or None if valid.
+def first_validation_error(event: object, spec_version: str = SPEC_VERSION) -> str | None:
+    """Return the first structural validation message for `event` as a wire event, or None if valid.
 
-    This is the strict ingest/emission shape check (§7.1): `spec_version` must equal the current
-    `SPEC_VERSION`. It enforces the event's structure, types, required fields, and closed shape. The
-    ledger verifier uses `first_sealed_validation_error` instead, which accepts any published version.
+    This is the strict ingest/emission shape check (§7.1): `spec_version` must equal the version the
+    session was issued under. It enforces the event's structure, types, required fields, and closed
+    shape. The ledger verifier uses `first_sealed_validation_error` instead, which accepts any published
+    version.
 
     Args:
         event: The value to validate.
+        spec_version: The session's version, one of `EMITTED_SPEC_VERSIONS`.
 
     Returns:
         None if valid, otherwise the first error as ``<location>: <message>``.
+
+    Raises:
+        ValueError: `spec_version` is not one this SDK emits.
     """
-    return _first_error(AuditEvent, event)
+    return _first_error(emitted_event_model(spec_version), event)
+    # end def
+
+
+def emitted_event_model(spec_version: str) -> type[AuditEvent] | type[AuditEventV04]:
+    """The event model of a version this SDK emits and ingests.
+
+    Raises:
+        ValueError: `spec_version` is not in `EMITTED_SPEC_VERSIONS`.
+    """
+    if spec_version == SPEC_VERSION:
+        return AuditEvent
+        # end if
+    if spec_version == EARLIER_EMITTED_SPEC_VERSION:
+        return AuditEventV04
+        # end if
+    raise ValueError(f'{spec_version!r} is not a version this SDK emits ({", ".join(EMITTED_SPEC_VERSIONS)})')
     # end def
 
 
@@ -505,6 +579,9 @@ def first_sealed_validation_error(event: object) -> str | None:
         # end if
     if version == 'auditable-mcp/0.3':
         return _first_error(SealedAuditEventV03, event)
+        # end if
+    if version == EARLIER_EMITTED_SPEC_VERSION:
+        return _first_error(AuditEventV04, event)
         # end if
     if version in _EARLIER_SPEC_VERSIONS:
         return _first_error(EarlierSealedAuditEvent, event)

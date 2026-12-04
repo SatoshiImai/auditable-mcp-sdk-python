@@ -4,7 +4,8 @@ This package is a pure protocol machine (canonicalization, hashing, signing, sta
 It carries no storage backend and no tool business logic; persistence is the integrator's concern,
 supplied through the adapter interfaces this SDK defines.
 
-The `spec_version` implemented is `auditable-mcp/0.4`. The MCP wire binding lives in the
+The `spec_version` implemented is `auditable-mcp/0.5`; a host or session may be fixed at `auditable-mcp/0.4`
+for a binding whose own version fixes its events there. The MCP wire binding lives in the
 `auditable_mcp.mcp` subpackage, which is the one part that needs the official `mcp` package.
 """
 
@@ -26,6 +27,7 @@ from auditable_mcp.capability import (
     negotiate,
 )
 from auditable_mcp.clock import Clock, SystemClock, now_iso
+from auditable_mcp.content import content_entries, item_bytes, wtf8
 from auditable_mcp.decorator import auditable_tool, bound_session, current_session
 from auditable_mcp.degradation import Posture, UnnegotiatedCallError, transport_for
 from auditable_mcp.hashing import GENESIS_HASH, compute_record_hash, countersignature_payload
@@ -70,6 +72,8 @@ from auditable_mcp.l2 import (
 )
 from auditable_mcp.ledger import Ledger, SealedRecord
 from auditable_mcp.models import (
+    EARLIER_EMITTED_SPEC_VERSION,
+    EMITTED_SPEC_VERSIONS,
     EXTENSION_ID,
     KNOWN_SPEC_VERSIONS,
     SPEC_VERSION,
@@ -80,8 +84,10 @@ from auditable_mcp.models import (
     AuditCapability,
     AuditCapabilityInput,
     AuditEvent,
+    AuditEventV04,
     AuditRequestMeta,
     AuditResultMeta,
+    ContentEntry,
     Countersign,
     Level,
     Outcome,
@@ -105,6 +111,7 @@ from auditable_mcp.session import (
     AmcpAbortedError,
     AmcpSession,
     AuditedAction,
+    AuditedRetrieval,
     CountersignatureVerifier,
     Deps,
     EventSigner,
@@ -135,7 +142,7 @@ from auditable_mcp.verify import (
     verify_ledger,
 )
 
-__version__ = '0.4.1'
+__version__ = '0.5.0'
 
 __all__ = [
     'tool_key_pkcs8',
@@ -157,8 +164,16 @@ __all__ = [
     'AuditCapability',
     'AuditCapabilityInput',
     'AuditedAction',
+    'AuditedRetrieval',
     'AuditEndpoint',
     'AuditEvent',
+    'AuditEventV04',
+    'ContentEntry',
+    'EARLIER_EMITTED_SPEC_VERSION',
+    'EMITTED_SPEC_VERSIONS',
+    'content_entries',
+    'item_bytes',
+    'wtf8',
     'AuditRequestMeta',
     'AuditResultMeta',
     'AuditHost',

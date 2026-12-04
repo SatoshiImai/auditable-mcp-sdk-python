@@ -105,12 +105,12 @@ class AuditEndpoint(Protocol):
         """The audit capability this host requires (§6.1)."""
         ...
 
-    def open_session(self, session_id: str | None = None) -> str:
-        """Issue a fresh audit session for a call the host audits, and return its id (§6.3)."""
+    def open_session(self, session_id: str | None = None, *, origin: str | None = None) -> str:
+        """Issue a fresh audit session for a call, or with `origin` a read, the host audits; return its id (§6.3)."""
         ...
 
-    async def close_session(self, session_id: str) -> None:
-        """Close an audit session because its call ended (§6.3)."""
+    async def close_session(self, session_id: str, content: list[dict[str, object]] | None = None) -> None:
+        """Close an audit session because its call or read ended; a read's `content` is checked (§6.3, §7.7)."""
         ...
 
     async def handle_attempt(
