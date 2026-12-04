@@ -8,7 +8,7 @@
     },
     "spec_version": {
       "type": "string",
-      "const": "auditable-mcp/0.4"
+      "const": "auditable-mcp/0.5"
     },
     "ts": {
       "type": "string",
@@ -99,6 +99,36 @@
     "signature": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "origin": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "contents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "uri_salted_hash": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$"
+          }
+        },
+        "required": [
+          "hash",
+          "size"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "required": [
@@ -128,6 +158,42 @@
       "then": {
         "required": [
           "reason"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "contents"
+        ]
+      },
+      "then": {
+        "required": [
+          "origin",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "const": "success"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "origin",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "const": "success"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "contents"
         ]
       }
     }

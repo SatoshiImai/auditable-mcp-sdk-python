@@ -5,7 +5,10 @@
 deployments instantiate one host per partition and route by connection; that routing is the
 integrator's concern, above this SDK.
 
-The host issues an audit session for each call it audits and closes it when the call ends (§6.3);
+The host issues an audit session for each call, and each read, it audits and closes it when the call or
+the read ends (§6.3); a read's session carries `origin`, and closing it checks the content the read
+delivered against its sealed retrieval (§7.7). A host fixes the version of the sessions it issues: its
+capability's `spec_version`, which only moves forward within the partition (§6.3).
 `signer_seq` is tracked within a session (§7.4). It validates ledger-integrity requirements before
 sealing (§7.1) and never authorizes the tool's domain action (§2). Under Level 2 it defers signature
 checking to an injected `SignatureVerifier` (the concrete registry-backed verifier lives in the `l2`
@@ -17,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, replace
@@ -29,9 +33,13 @@ import anyio
 from auditable_mcp import fields, reasons
 from auditable_mcp.canonical import MAX_SAFE_INTEGER, canonicalize, outside_canonical_domain
 from auditable_mcp.clock import Clock, SystemClock
+from auditable_mcp.content import content_entries
 from auditable_mcp.hashing import countersignature_payload
 from auditable_mcp.ledger import Ledger, SealedRecord
 from auditable_mcp.models import (
+    EMITTED_SPEC_VERSIONS,
+    KNOWN_SPEC_VERSIONS,
+    SESSION_ID_PATTERN,
     SPEC_VERSION,
     AttemptResponse,
     AuditCapability,
@@ -149,14 +157,18 @@ class OpenSession:
 
 @dataclass
 class _Session:
-    """One audit session: one tools/call (§6.3).
+    """One audit session: one tools/call, or one read (§6.3).
 
     Per key, `decided` is the set of `signer_seq` values the host reached a decision on (the replay
     window, which is the whole session) and `received` the highest it received with a verifying
     signature (the gap bound) (§7.4). `outcomes` holds, per operation `id`, the digest of the outcome
-    sealed for it, since an operation has one terminal record (§7.2).
+    sealed for it, since an operation has one terminal record (§7.2). A read's session holds the `origin`
+    the host sent, the id of its one retrieval, and the `contents` its sealed `success` reported (§6.3, §7.7).
     """
 
+    origin: str | None = None
+    retrieval: str | None = None
+    contents: list[object] | None = None
     decided: dict[str, set[int]] = field(default_factory=dict)
     received: dict[str, int] = field(default_factory=dict)
     accepted: set[str] = field(default_factory=set)
@@ -226,6 +238,13 @@ class AuditHost:
         if self._capability.countersign == Countersign.NONE and countersigner is not None:
             raise ValueError('a host declaring countersign "none" must not hold a Countersigner')
             # end if
+        # The version of every session this host issues (§6.3): the current one, or 0.4 for a binding fixed there.
+        if self._capability.spec_version not in EMITTED_SPEC_VERSIONS:
+            raise ValueError(
+                f'a host issues sessions under {", ".join(EMITTED_SPEC_VERSIONS)}, not {self._capability.spec_version}'
+            )
+            # end if
+        self._spec_version = self._capability.spec_version
         self._partition = partition
         self._log_id = log_id if log_id is not None else partition
         self._ledger = Ledger(partition)
@@ -296,6 +315,7 @@ class AuditHost:
             clock=clock,
         )
         records = await repository.read_all(partition)
+        host._check_partition_versions(records, open_sessions)
         host._ledger.resume_from(records[-1] if records else None)
         for record in records:
             host._remember(record)
@@ -309,7 +329,7 @@ class AuditHost:
         open_ = frozenset(entry.session_id for entry in restored)
         for entry in restored:
             host._issued.add(entry.session_id)
-            session = _restored_session(entry.session_id, records)
+            session = _restored_session(entry.session_id, records, host._spec_version)
             if entry.signers is not None:
                 for key_id, values in entry.signers.decided.items():
                     session.decided.setdefault(key_id, set()).update(values)
@@ -324,13 +344,49 @@ class AuditHost:
         return host
         # end def
 
+    def _check_partition_versions(
+        self, records: list[SealedRecord], open_sessions: Iterable[str | OpenSession]
+    ) -> None:
+        """Refuse to continue a partition whose versions this host would move backwards (§6.3).
+
+        A partition's versions only move forward: no session is recorded into a partition holding a session of
+        a later version, and none of a later version while a session of an earlier one can still have a record
+        sealed. Resuming ends every session but `open_sessions`, so only those can still be sealed into.
+
+        Raises:
+            ValueError: The partition holds a record of a later version than this host's, or a session left
+                open holds a record of another version.
+        """
+        rank = _version_rank(self._spec_version)
+        open_ids = {entry if isinstance(entry, str) else entry.session_id for entry in open_sessions}
+        for record in records:
+            version = record.event.get(fields.SPEC_VERSION)
+            if _version_rank(version) > rank:
+                raise ValueError(
+                    f"partition {self._partition} holds a session of {version}, later than this host's "
+                    f'{self._spec_version} (§6.3)'
+                )
+                # end if
+            if record.event.get(fields.SESSION_ID) in open_ids and version != self._spec_version:
+                raise ValueError(
+                    f'session {record.event.get(fields.SESSION_ID)} of {version} is left open in a partition '
+                    f'this host records {self._spec_version} into (§6.3)'
+                )
+                # end if
+            # end for
+        # end def
+
     def _flag_unresolved(self, records: list[SealedRecord], open_: frozenset[str]) -> None:
         """Record every persisted attempt left without a terminal outcome as unresolved (§6.3), outside `open_`."""
         open_attempts: dict[tuple[str, str], str] = {}
         for record in records:
             event = record.event
             session_id = event.get(fields.SESSION_ID)
-            if not isinstance(session_id, str) or event.get(fields.SPEC_VERSION) != SPEC_VERSION or session_id in open_:
+            if (
+                not isinstance(session_id, str)
+                or event.get(fields.SPEC_VERSION) not in EMITTED_SPEC_VERSIONS
+                or session_id in open_
+            ):
                 continue
                 # end if
             event_id = _event_id(event)
@@ -495,36 +551,59 @@ class AuditHost:
         return self._ledger.digest()
         # end def
 
-    def open_session(self, session_id: str | None = None) -> str:
-        """Issue a fresh audit session for a call this host audits (§6.3).
+    @property
+    def spec_version(self) -> str:
+        """The version of every session this host issues (§6.3)."""
+        return self._spec_version
+        # end def
+
+    def open_session(self, session_id: str | None = None, *, origin: str | None = None) -> str:
+        """Issue a fresh audit session for a call, or with `origin` a read, this host audits (§6.3).
 
         Args:
             session_id: The id to issue. A host mints its own when None; a tool acting as its own host
                 in the degraded posture (§6.2) passes the one it minted for the call.
+            origin: For a read, the session of the call from whose result the host took the URI (§6.3).
+                The binding sends it with the session's id.
 
         Returns:
-            The session id, to send with the call.
+            The session id, to send with the call or the read.
 
         Raises:
             ValueError: The id was already issued, even for a session that has since ended. §6.3
                 requires one that was never issued before, and reusing one would let one call's events
-                stand for another's.
+                stand for another's. Or `origin` is not another session's id, or this host issues 0.4
+                sessions, which audit no reads.
         """
         issued = session_id if session_id is not None else str(uuid4())
         if issued in self._issued:
             raise ValueError(f'audit session {issued} was already issued (§6.3)')
             # end if
+        if origin is not None:
+            if re.fullmatch(SESSION_ID_PATTERN, origin) is None or origin == issued:
+                raise ValueError(f'origin {origin!r} is not the session of another call (§6.3)')
+                # end if
+            if self._spec_version != SPEC_VERSION:
+                raise ValueError(f'a read is audited under {SPEC_VERSION}, not {self._spec_version} (§6.2)')
+                # end if
+            # end if
         self._issued.add(issued)
-        self._sessions[issued] = _Session()
+        self._sessions[issued] = _Session(origin=origin)
         return issued
         # end def
 
-    async def close_session(self, session_id: str) -> None:
-        """Close an audit session because its call ended (§6.3).
+    async def close_session(self, session_id: str, content: list[dict[str, object]] | None = None) -> None:
+        """Close an audit session because its call or its read ended (§6.3).
 
         Every outcome of the session has been delivered by then (§6), so an attempt this host accepted
         that has no sealed terminal outcome was never resolved; it is recorded `unresolved-attempt`.
         The session accepts nothing further.
+
+        For a read, `content` is the content items its final result delivered, an empty list when it ended
+        with none, compared with the sealed `success` retrieval outcome: a difference, or content with no
+        sealed `success`, is recorded `content-mismatch` (§7.7). A refused read that delivered nothing records
+        nothing. None makes no check, as the host a tool provides for itself in the degraded posture, which
+        receives no content (§7.7).
         """
         async with self._lock:
             session = self._sessions.pop(session_id, None)
@@ -534,7 +613,36 @@ class AuditHost:
             for event_id in sorted(session.accepted - session.resolved):
                 self._flag(event_id, reasons.UNRESOLVED_ATTEMPT, f'call ended with attempt {event_id} unresolved')
                 # end for
+            if session.origin is not None and content is not None:
+                self._check_content(session_id, session, content)
+                # end if
             # end async with
+        # end def
+
+    def _check_content(self, session_id: str, session: _Session, content: list[dict[str, object]]) -> None:
+        """Compare what a read delivered with its sealed `success` retrieval outcome (§7.7)."""
+        if not content and session.contents is None:
+            return
+            # end if
+        if session.contents is None:
+            self._flag(session_id, reasons.CONTENT_MISMATCH, 'content arrived with no sealed success retrieval outcome')
+            return
+            # end if
+        try:
+            received = content_entries(content)
+        except ValueError as error:
+            self._flag(session_id, reasons.CONTENT_MISMATCH, str(error))
+            return
+            # end try
+        sealed = [
+            {fields.HASH: entry.get(fields.HASH), fields.SIZE: entry.get(fields.SIZE)}
+            if isinstance(entry, dict)
+            else entry
+            for entry in session.contents
+        ]
+        if received != sealed:
+            self._flag(session_id, reasons.CONTENT_MISMATCH, 'the content differs from the sealed retrieval outcome')
+            # end if
         # end def
 
     @asynccontextmanager
@@ -635,7 +743,7 @@ class AuditHost:
         self, event: dict[str, object], expected_session: str | None, *, attempt: bool
     ) -> _Session | RejectReason:
         """Structure, the canonicalization domain, and the session (§7.1 steps 1 and 2)."""
-        error = first_validation_error(event)
+        error = first_validation_error(event, self._spec_version)
         if error is not None:
             self._flag(_event_id(event), reasons.SCHEMA_INVALID, error)
             return reasons.SCHEMA_INVALID
@@ -730,10 +838,22 @@ class AuditHost:
             self._flag(event_id, reasons.REPLAY_DETECTED, 'the operation already has a sealed outcome')
             return reject(reasons.REPLAY_DETECTED)
             # end if
+        # §6.3, §7.1 step 4a: an origin other than the one the host sent, an origin in a call's session, and a
+        # second retrieval in one read are replays.
+        wrong_origin = _origin_reason(event, session)
+        if wrong_origin is not None:
+            self._rejected_ids.add(event_id)
+            self._decide(event, session)
+            self._flag(event_id, reasons.REPLAY_DETECTED, wrong_origin)
+            return reject(reasons.REPLAY_DETECTED)
+            # end if
         reason = self._check_replay(event, session)
         if reason is not None:
             self._rejected_ids.add(event_id)
             self._decide(event, session)
+            if fields.ORIGIN in event:
+                session.retrieval = event_id
+                # end if
             return reject(reason)
             # end if
         if not self.persistence_available:
@@ -747,6 +867,9 @@ class AuditHost:
             # end if
         self._decide(event, session)
         session.accepted.add(event_id)
+        if fields.ORIGIN in event:
+            session.retrieval = event_id
+            # end if
         # Verifiable Accept (§7.1): the host-assigned fields the tool needs for Polluted Stop, and the
         # countersignature where the host countersigns.
         return _accept_of(record)
@@ -816,6 +939,18 @@ class AuditHost:
             return OutcomeDisposition.REFUSED
             # end if
         correlated = event_id in session.accepted
+        # §6.3: an outcome of a sealed attempt carries that attempt's origin, and one without a sealed attempt
+        # passes the attempt's origin checks, except an aborted outcome, which records a refusal (§7.2).
+        if correlated:
+            wrong_origin = event.get(fields.ORIGIN) != (session.origin if event_id == session.retrieval else None)
+        else:
+            wrong_origin = outcome != Outcome.ABORTED and _origin_reason(event, session) is not None
+            # end if
+        if wrong_origin:
+            self._decide(event, session)
+            self._flag(event_id, reasons.REPLAY_DETECTED, 'origin: not that of the sealed attempt or the session')
+            return OutcomeDisposition.REFUSED
+            # end if
         # §7.2: a success or failed outcome with no accepted attempt is not sealed. Both never-accepted
         # and post-reject orphans roll up to orphaned-outcome; the distinction is a Tier-2 detail.
         if not correlated and outcome != Outcome.ABORTED:
@@ -839,18 +974,22 @@ class AuditHost:
         if correlated:
             session.resolved.add(event_id)
             # end if
+        contents = event.get(fields.CONTENTS)
+        if outcome == Outcome.SUCCESS and isinstance(contents, list):
+            session.contents = contents
+            # end if
         return OutcomeDisposition.SEALED
         # end def
 
     # end class
 
 
-def _restored_session(session_id: str, records: list[SealedRecord]) -> _Session:
+def _restored_session(session_id: str, records: list[SealedRecord], spec_version: str) -> _Session:
     """A session's state rebuilt from the records sealed in it, for a session that outlives a restart."""
     session = _Session()
     for record in records:
         event = record.event
-        if event.get(fields.SESSION_ID) != session_id or event.get(fields.SPEC_VERSION) != SPEC_VERSION:
+        if event.get(fields.SESSION_ID) != session_id or event.get(fields.SPEC_VERSION) != spec_version:
             continue
             # end if
         key_id = event.get(fields.KEY_ID)
@@ -870,6 +1009,27 @@ def _restored_session(session_id: str, records: list[SealedRecord]) -> _Session:
             # end if
         # end for
     return session
+    # end def
+
+
+def _origin_reason(event: dict[str, object], session: _Session) -> str | None:
+    """Why an event's `origin` makes it a replay (§6.3, §7.1 step 4a), or None."""
+    if fields.ORIGIN not in event:
+        return None
+        # end if
+    if session.origin is None or event[fields.ORIGIN] != session.origin:
+        return 'origin: not the origin the host sent with the session'
+        # end if
+    if session.retrieval is not None and session.retrieval != _event_id(event):
+        return 'origin: a second retrieval attempt in the read'
+        # end if
+    return None
+    # end def
+
+
+def _version_rank(version: object) -> int:
+    """A published version's place in order, -1 for one this SDK does not know (§11.4)."""
+    return KNOWN_SPEC_VERSIONS.index(version) if version in KNOWN_SPEC_VERSIONS else -1
     # end def
 
 

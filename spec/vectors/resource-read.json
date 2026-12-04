@@ -1,0 +1,541 @@
+{
+  "contents": [
+    {
+      "name": "text",
+      "item": {
+        "uri": "janus://answer/1",
+        "mimeType": "text/plain",
+        "text": "査定標準 v1"
+      },
+      "bytes_hex": "e69fbbe5ae9ae6a899e6ba96207631",
+      "entry": {
+        "hash": "sha256:5641c2a7e4c031fd8f8cd6cf4f13639a7334f6a4291165c751407c9909ff1e54",
+        "size": 15
+      }
+    },
+    {
+      "name": "blob",
+      "item": {
+        "uri": "janus://answer/1",
+        "mimeType": "application/octet-stream",
+        "blob": "AAECAw=="
+      },
+      "bytes_hex": "4141454341773d3d",
+      "entry": {
+        "hash": "sha256:25464e8d1c31533cfab75eae73087189c62ca36a4d974af2eb828d5c0c8356d7",
+        "size": 8
+      }
+    },
+    {
+      "name": "empty-text",
+      "item": {
+        "uri": "janus://answer/1",
+        "text": ""
+      },
+      "bytes_hex": "",
+      "entry": {
+        "hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      }
+    },
+    {
+      "name": "surrogate-pair",
+      "item": {
+        "uri": "janus://answer/1",
+        "text": "lock 🔒"
+      },
+      "bytes_hex": "6c6f636b20f09f9492",
+      "entry": {
+        "hash": "sha256:03edaaad5460190e0a09ea415f188149c68f2f704dda9a30cd0437cf96297266",
+        "size": 9
+      }
+    },
+    {
+      "name": "lone-surrogate",
+      "item": {
+        "uri": "janus://answer/1",
+        "text": "a\ud800b"
+      },
+      "bytes_hex": "61eda08062",
+      "entry": {
+        "hash": "sha256:45e334b6c74ca5db8d8f8fcd1157fb31a2ebc9953e0d8d182e37b6b67e6a1705",
+        "size": 5
+      }
+    }
+  ],
+  "sessions": [
+    {
+      "name": "content served as sealed",
+      "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+      "steps": [
+        {
+          "name": "the retrieval attempt is accepted",
+          "channel": "attempt",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "expect": {
+            "status": "accept",
+            "anomalies": []
+          }
+        },
+        {
+          "name": "the success with the digest of each item is sealed",
+          "channel": "outcome",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "success",
+            "contents": [
+              {
+                "hash": "sha256:5641c2a7e4c031fd8f8cd6cf4f13639a7334f6a4291165c751407c9909ff1e54",
+                "size": 15
+              },
+              {
+                "hash": "sha256:25464e8d1c31533cfab75eae73087189c62ca36a4d974af2eb828d5c0c8356d7",
+                "size": 8
+              }
+            ]
+          },
+          "expect": {
+            "sealed": true,
+            "anomalies": []
+          }
+        }
+      ],
+      "served": [
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "text/plain",
+          "text": "査定標準 v1"
+        },
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "application/octet-stream",
+          "blob": "AAECAw=="
+        }
+      ],
+      "close_anomalies": []
+    },
+    {
+      "name": "nothing served",
+      "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+      "steps": [
+        {
+          "name": "the retrieval attempt is accepted",
+          "channel": "attempt",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000029",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "expect": {
+            "status": "accept",
+            "anomalies": []
+          }
+        },
+        {
+          "name": "the success with no item is sealed",
+          "channel": "outcome",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000029",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "success",
+            "contents": []
+          },
+          "expect": {
+            "sealed": true,
+            "anomalies": []
+          }
+        }
+      ],
+      "served": [],
+      "close_anomalies": []
+    },
+    {
+      "name": "content that differs from the sealed outcome",
+      "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+      "steps": [
+        {
+          "name": "the retrieval attempt is accepted",
+          "channel": "attempt",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "expect": {
+            "status": "accept",
+            "anomalies": []
+          }
+        },
+        {
+          "name": "the success is sealed",
+          "channel": "outcome",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "success",
+            "contents": [
+              {
+                "hash": "sha256:5641c2a7e4c031fd8f8cd6cf4f13639a7334f6a4291165c751407c9909ff1e54",
+                "size": 15
+              },
+              {
+                "hash": "sha256:25464e8d1c31533cfab75eae73087189c62ca36a4d974af2eb828d5c0c8356d7",
+                "size": 8
+              }
+            ]
+          },
+          "expect": {
+            "sealed": true,
+            "anomalies": []
+          }
+        }
+      ],
+      "served": [
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "text/plain",
+          "text": "査定標準 v2"
+        },
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "application/octet-stream",
+          "blob": "AAECAw=="
+        }
+      ],
+      "close_anomalies": [
+        "content-mismatch"
+      ]
+    },
+    {
+      "name": "items served in another order",
+      "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+      "steps": [
+        {
+          "name": "the retrieval attempt is accepted",
+          "channel": "attempt",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "expect": {
+            "status": "accept",
+            "anomalies": []
+          }
+        },
+        {
+          "name": "the success is sealed",
+          "channel": "outcome",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "success",
+            "contents": [
+              {
+                "hash": "sha256:5641c2a7e4c031fd8f8cd6cf4f13639a7334f6a4291165c751407c9909ff1e54",
+                "size": 15
+              },
+              {
+                "hash": "sha256:25464e8d1c31533cfab75eae73087189c62ca36a4d974af2eb828d5c0c8356d7",
+                "size": 8
+              }
+            ]
+          },
+          "expect": {
+            "sealed": true,
+            "anomalies": []
+          }
+        }
+      ],
+      "served": [
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "application/octet-stream",
+          "blob": "AAECAw=="
+        },
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "text/plain",
+          "text": "査定標準 v1"
+        }
+      ],
+      "close_anomalies": [
+        "content-mismatch"
+      ]
+    },
+    {
+      "name": "content with no sealed retrieval outcome",
+      "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+      "steps": [],
+      "served": [
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "text/plain",
+          "text": "査定標準 v1"
+        },
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "application/octet-stream",
+          "blob": "AAECAw=="
+        }
+      ],
+      "close_anomalies": [
+        "content-mismatch"
+      ]
+    },
+    {
+      "name": "a refused read with nothing served",
+      "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+      "steps": [
+        {
+          "name": "an attempt naming another origin is a replay",
+          "channel": "attempt",
+          "event": {
+            "id": "00000000-0000-4000-8000-00000000002a",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc1",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "expect": {
+            "status": "reject",
+            "reason": "replay-detected",
+            "anomalies": [
+              "replay-detected"
+            ]
+          }
+        }
+      ],
+      "served": [],
+      "close_anomalies": []
+    },
+    {
+      "name": "an origin in a call session",
+      "origin": null,
+      "steps": [
+        {
+          "name": "a call session takes no origin",
+          "channel": "attempt",
+          "event": {
+            "id": "00000000-0000-4000-8000-00000000002b",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "expect": {
+            "status": "reject",
+            "reason": "replay-detected",
+            "anomalies": [
+              "replay-detected"
+            ]
+          }
+        }
+      ],
+      "served": [],
+      "close_anomalies": []
+    },
+    {
+      "name": "a second retrieval in one read",
+      "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+      "steps": [
+        {
+          "name": "the first retrieval attempt is accepted",
+          "channel": "attempt",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "expect": {
+            "status": "accept",
+            "anomalies": []
+          }
+        },
+        {
+          "name": "its success is sealed",
+          "channel": "outcome",
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000028",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "success",
+            "contents": [
+              {
+                "hash": "sha256:5641c2a7e4c031fd8f8cd6cf4f13639a7334f6a4291165c751407c9909ff1e54",
+                "size": 15
+              },
+              {
+                "hash": "sha256:25464e8d1c31533cfab75eae73087189c62ca36a4d974af2eb828d5c0c8356d7",
+                "size": 8
+              }
+            ]
+          },
+          "expect": {
+            "sealed": true,
+            "anomalies": []
+          }
+        },
+        {
+          "name": "a second retrieval attempt is a replay",
+          "channel": "attempt",
+          "event": {
+            "id": "00000000-0000-4000-8000-00000000002c",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "expect": {
+            "status": "reject",
+            "reason": "replay-detected",
+            "anomalies": [
+              "replay-detected"
+            ]
+          }
+        }
+      ],
+      "served": [
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "text/plain",
+          "text": "査定標準 v1"
+        },
+        {
+          "uri": "janus://answer/1",
+          "mimeType": "application/octet-stream",
+          "blob": "AAECAw=="
+        }
+      ],
+      "close_anomalies": []
+    }
+  ]
+}

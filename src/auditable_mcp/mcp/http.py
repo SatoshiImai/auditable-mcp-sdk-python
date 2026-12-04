@@ -106,6 +106,7 @@ from auditable_mcp.fields import SESSION_ID
 from auditable_mcp.mcp.declaration import audit_extension
 from auditable_mcp.mcp.seam import (
     AFFINITY_HEADER,
+    AUDITED_METHODS,
     CANCELLED_METHOD,
     DEFAULT_REQUEST_TIMEOUT,
     INPUT_REQUIRED,
@@ -117,7 +118,6 @@ from auditable_mcp.mcp.seam import (
     REQUEST_STATE,
     RESULT_TYPE,
     ROUND_TOKEN_PREFIX,
-    TOOLS_CALL_METHOD,
     Frame,
     McpAuditTransport,
     _concludes,
@@ -869,7 +869,7 @@ class AuditedStreamableHTTP:
     @staticmethod
     def _claims(frame: dict[str, Any]) -> bool:
         """Whether a request is one this entry serves: an audited call's `tools/call`, or a round's retry."""
-        if frame.get('method') != TOOLS_CALL_METHOD:
+        if frame.get('method') not in AUDITED_METHODS:
             return False
             # end if
         params = frame.get('params')

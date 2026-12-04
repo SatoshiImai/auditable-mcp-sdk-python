@@ -43,3 +43,5 @@ ORPHANED_OUTCOME: Final = 'orphaned-outcome'
 # Recorded by the host, which observes a call's end; a verifier reading a ledger cannot produce it (§6.3).
 UNRESOLVED_ATTEMPT: Final = 'unresolved-attempt'
 UNREPORTED_EGRESS: Final = 'unreported-egress'
+# Recorded by the host, which compares the content a read delivered with its sealed retrieval (§7.7).
+CONTENT_MISMATCH: Final = 'content-mismatch'

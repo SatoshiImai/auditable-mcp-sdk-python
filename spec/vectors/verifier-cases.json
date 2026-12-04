@@ -24,7 +24,7 @@
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -39,15 +39,15 @@
           "seq": 0,
           "host_ts": "2026-07-15T00:00:30.000Z",
           "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-          "record_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "host_signature": "b0vbKXdU9mXxz51KPe9E4LUgKaCcq6OtEGWQ1hwNbLfnVaOsf1FXacUVC34LzFt6kWyp39iInya_Py6SDl1vBQ",
+          "record_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "host_signature": "gAx4FhG6Z_ozZ9hV_xnHyri3RFE1ohcpojtnYQ5ZQtFpNvQQHpz0BmvAJV7LkeY0WE9kD5ARBTd111fAtVK0BA",
           "host_key_id": "host-key-2026",
           "log_id": "acme#2026-07-15"
         },
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -61,9 +61,9 @@
           },
           "seq": 1,
           "host_ts": "2026-07-15T00:00:31.000Z",
-          "previous_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "record_hash": "0956d457310b5c6f43dd5275b6e5f97a580b0cf891a0b84abed4ef6c45319870",
-          "host_signature": "RPB1XnfHpP-9zjDljHgkhxEslekKzCPr4AXQEpLaxQJ2XsZbi6ZdU4wCn8heCcO23_IsQVHw50KdwQSQ2l0UDw",
+          "previous_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "record_hash": "4d5ad228f97e08cf1d58e22c1f3d3c452f704f43504b03d294e0ea9441169f94",
+          "host_signature": "GG7Uh9wiidrSLLyn4ip3H5bhHXQozNlLUuJLRKLZ6nWo7x38-gKOulLj2cclK1MH8O0SUjxQyvnuiF1Tc_sNAA",
           "host_key_id": "host-key-2026",
           "log_id": "acme#2026-07-15"
         }
@@ -85,7 +85,7 @@
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -100,15 +100,15 @@
           "seq": 0,
           "host_ts": "2026-07-15T00:00:30.000Z",
           "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-          "record_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "host_signature": "b0vbKXdU9mXxz51KPe9E4LUgKaCcq6OtEGWQ1hwNbLfnVaOsf1FXacUVC34LzFt6kWyp39iInya_Py6SDl1vBQ",
+          "record_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "host_signature": "gAx4FhG6Z_ozZ9hV_xnHyri3RFE1ohcpojtnYQ5ZQtFpNvQQHpz0BmvAJV7LkeY0WE9kD5ARBTd111fAtVK0BA",
           "host_key_id": "host-key-2026",
           "log_id": "acme#2026-07-15"
         },
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -122,8 +122,8 @@
           },
           "seq": 1,
           "host_ts": "2026-07-15T00:00:31.000Z",
-          "previous_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "record_hash": "0956d457310b5c6f43dd5275b6e5f97a580b0cf891a0b84abed4ef6c45319870"
+          "previous_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "record_hash": "4d5ad228f97e08cf1d58e22c1f3d3c452f704f43504b03d294e0ea9441169f94"
         }
       ],
       "options": {
@@ -139,7 +139,7 @@
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -154,15 +154,15 @@
           "seq": 0,
           "host_ts": "2026-07-15T00:00:30.000Z",
           "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-          "record_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "host_signature": "b0vbKXdU9mXxz51KPe9E4LUgKaCcq6OtEGWQ1hwNbLfnVaOsf1FXacUVC34LzFt6kWyp39iInya_Py6SDl1vBQ",
+          "record_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "host_signature": "gAx4FhG6Z_ozZ9hV_xnHyri3RFE1ohcpojtnYQ5ZQtFpNvQQHpz0BmvAJV7LkeY0WE9kD5ARBTd111fAtVK0BA",
           "host_key_id": "host-key-2026",
           "log_id": "acme#2026-07-15"
         },
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -176,8 +176,8 @@
           },
           "seq": 1,
           "host_ts": "2026-07-15T00:00:31.000Z",
-          "previous_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "record_hash": "0956d457310b5c6f43dd5275b6e5f97a580b0cf891a0b84abed4ef6c45319870"
+          "previous_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "record_hash": "4d5ad228f97e08cf1d58e22c1f3d3c452f704f43504b03d294e0ea9441169f94"
         }
       ],
       "options": {},
@@ -189,7 +189,7 @@
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -204,15 +204,15 @@
           "seq": 0,
           "host_ts": "2026-07-15T00:00:30.000Z",
           "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-          "record_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "host_signature": "1JezRngYOrh2Ifrk5ep4FOo37P_B9amhpasZ6E2SS4ua2ksbyZUKPewJVXKE-QgJ9ZPHP_uqzOdaTkJcav9BDw",
+          "record_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "host_signature": "QQ7TijVF871Hs5zNdk-Etn8C2qHsmkYe3EIvDJC6qO3WXooUmtsSmqKGAB6BS_Rf_i2LbWlwpRO7h-D4PRcTCQ",
           "host_key_id": "other-host-key-2026",
           "log_id": "acme#2026-07-15"
         },
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -226,9 +226,9 @@
           },
           "seq": 1,
           "host_ts": "2026-07-15T00:00:31.000Z",
-          "previous_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "record_hash": "0956d457310b5c6f43dd5275b6e5f97a580b0cf891a0b84abed4ef6c45319870",
-          "host_signature": "0EzehoZNsS9QR_qA23qB8ad91doJQsuQEoz9HEVc4eZ88uC76YddxXEYklf-iOFsF-WI9wp-hz3A29gNwpGGDg",
+          "previous_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "record_hash": "4d5ad228f97e08cf1d58e22c1f3d3c452f704f43504b03d294e0ea9441169f94",
+          "host_signature": "lpIArosmzExXIlzsNEnrct27DPd1PFJw5nEGIO8n9iq1XbC2ydcuQEsc7bjGP146aCg-z_M0T89Jwmbg1dw4Dw",
           "host_key_id": "other-host-key-2026",
           "log_id": "acme#2026-07-15"
         }
@@ -252,7 +252,7 @@
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -267,12 +267,12 @@
           "seq": 0,
           "host_ts": "2026-07-15T00:00:30.000Z",
           "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-          "record_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48"
+          "record_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9"
         },
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001e",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -286,8 +286,8 @@
           },
           "seq": 1,
           "host_ts": "2026-07-15T00:00:31.000Z",
-          "previous_hash": "1202499b0791f21d7e60c828d032813124379a822bf24549f3286e235511ce48",
-          "record_hash": "0956d457310b5c6f43dd5275b6e5f97a580b0cf891a0b84abed4ef6c45319870"
+          "previous_hash": "911a03d6b47c2fbab85df116076810dc16dd1d84bcb648e87267cd61f83400a9",
+          "record_hash": "4d5ad228f97e08cf1d58e22c1f3d3c452f704f43504b03d294e0ea9441169f94"
         }
       ],
       "options": {
@@ -309,7 +309,7 @@
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001f",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -324,15 +324,15 @@
           "seq": 0,
           "host_ts": "2026-07-15T00:00:30.000Z",
           "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-          "record_hash": "2a2c4533f0431e9336c286c6f83bc0a7e6cae0c33b8b41013379d97c985787cd",
-          "host_signature": "LPb6VBbEGqDQcxa9FsNu_Z9yrvP5MTJ76q0Dm9vjNgtByh0t8U0HttvH3dGJW8-BQ0_CqrO7kDT5FqRlaoGXCg",
+          "record_hash": "7ee56675eb9f19a0433ef34ac25d0d58ee8aa162f5189a76e7dd3ffbba09e557",
+          "host_signature": "wR6zLwdheTkJtM7XGDmdI5_AlMBzHfuZahVqPIg2K57igf-1mSa2uQNGjeP-H_TaBdlheKSY_xBag-bxBNgYAg",
           "host_key_id": "host-key-2026",
           "log_id": "acme#2026-07-15"
         },
         {
           "event": {
             "id": "00000000-0000-4000-8000-00000000001f",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -346,9 +346,9 @@
           },
           "seq": 1,
           "host_ts": "2026-07-15T00:00:31.000Z",
-          "previous_hash": "2a2c4533f0431e9336c286c6f83bc0a7e6cae0c33b8b41013379d97c985787cd",
-          "record_hash": "cb33d44274e008b3c6bb9923743dfdcaf1465c63dba1b1da260786aafa18a9a7",
-          "host_signature": "Zav20-376u21RS6HpxkgdCGfOfTWLppalkmfSEHVggv4LxNmJeInrrGeNBzPOohFN2D3K5VZktbrI1N7aHzqDg",
+          "previous_hash": "7ee56675eb9f19a0433ef34ac25d0d58ee8aa162f5189a76e7dd3ffbba09e557",
+          "record_hash": "41f069a246c0e7731894b2da9fdfe6114c690e475ed6e448228d0f1bdee5671f",
+          "host_signature": "ZpMCjhUKEErcLt3VN3t1nxuTCK_2jaeJGUS4wmBRYce7zsG_jUY9eOhAulBshVlYw5Eyws5W1Bam-uQHS1e6Bw",
           "host_key_id": "host-key-2026",
           "log_id": "acme#2026-07-15"
         }
@@ -364,7 +364,7 @@
         {
           "event": {
             "id": "00000000-0000-4000-8000-000000000020",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -379,8 +379,8 @@
           "seq": 0,
           "host_ts": "2026-07-15T00:00:30.000Z",
           "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-          "record_hash": "45c662dddad7afa658ad3fce87b1da681c2cc5f7764ce96d5af08f1fd3173d23",
-          "host_signature": "U3BrMnmsvMr-O1hEDFoNL-t-K_v0G9RuYmuo7iFb5ZYEuod6-Zsghps7tA9GkbblK4qIJR_65IoAb15aSvU2Bw",
+          "record_hash": "be11a91a9e9df9fdceecbe4a376cbee604251e61f951ef1f0dce0e641398183a",
+          "host_signature": "cUqr7vM23qk4D6rdSK7m8_qSmxp4CyhWwvyu4U8jvP54it9fwOMveATLCx-SWRML6MC8ZMXC57Dxgj_6gdClDQ",
           "host_key_id": "host-key-2026",
           "log_id": "acme#2026-07-15"
         },
@@ -401,9 +401,9 @@
           },
           "seq": 1,
           "host_ts": "2026-07-15T00:00:31.000Z",
-          "previous_hash": "45c662dddad7afa658ad3fce87b1da681c2cc5f7764ce96d5af08f1fd3173d23",
-          "record_hash": "7e1544c86bbf1a747e233b9b561d5077b87a28d55b5a35f061a87fdddd37116b",
-          "host_signature": "oA-uh50S_fx7Ket9WRp1g2hHXLFAVR12mf7945w7jr_z6PlOu3b_CCMAjnCG_44BBK-I-JHZdyp6SCX09gE_Bw",
+          "previous_hash": "be11a91a9e9df9fdceecbe4a376cbee604251e61f951ef1f0dce0e641398183a",
+          "record_hash": "7912a60eb7c7a76e9544225b714de320d75cfccbdc6c5517b5b8732ed52e9288",
+          "host_signature": "2ugEvXCDVsARrbub7oBzmSDQrUTOkDpv7YnibMlVsbPNgwYLsON61_qMxukG09QUBGdU0P-_G0IZRoVJ_oehCw",
           "host_key_id": "host-key-2026",
           "log_id": "acme#2026-07-15"
         }
@@ -419,7 +419,7 @@
         {
           "event": {
             "id": "00000000-0000-4000-8000-000000000022",
-            "spec_version": "auditable-mcp/0.4",
+            "spec_version": "auditable-mcp/0.5",
             "ts": "2026-07-15T00:00:30.000Z",
             "session_id": "0198f3a2-5c1e-7000-8000-00000000abc0",
             "action_type": "db.write",
@@ -455,6 +455,175 @@
         "principal-mismatch",
         "schema-invalid"
       ]
+    },
+    {
+      "name": "one-retrieval-in-a-read",
+      "records": [
+        {
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000023",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "seq": 0,
+          "host_ts": "2026-07-15T00:00:30.000Z",
+          "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "record_hash": "db678523547a071d3b628e6f49a0f0b2f75715d3e3ba563893a89565430a464b",
+          "host_signature": "ob5CUFwxAQDsII-86JHeUjI-bkJB1sZ9raYxraylI8EKWPkCAWjCNKI6fP4MI9RTBTOY02hebP0Mp9qpNTgzCA",
+          "host_key_id": "host-key-2026",
+          "log_id": "acme#2026-07-15"
+        },
+        {
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000023",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "success",
+            "contents": []
+          },
+          "seq": 1,
+          "host_ts": "2026-07-15T00:00:31.000Z",
+          "previous_hash": "db678523547a071d3b628e6f49a0f0b2f75715d3e3ba563893a89565430a464b",
+          "record_hash": "893cd3b15b1c377cede1dab45b069f7c11a09a400f11c0b074c377e221bc10b1",
+          "host_signature": "Ma-O6S6dXeypuBHbypLfqXULaF0SJgMLBCcMJduXrOJMtW_ib_43ProCIjTcudwhwgEYp8iOotf7TDnoImbTCQ",
+          "host_key_id": "host-key-2026",
+          "log_id": "acme#2026-07-15"
+        }
+      ],
+      "options": {},
+      "expect_kinds": []
+    },
+    {
+      "name": "two-retrievals-in-one-read",
+      "records": [
+        {
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000024",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "seq": 0,
+          "host_ts": "2026-07-15T00:00:30.000Z",
+          "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "record_hash": "72312e1d0a83c0c6eff2231763c1fd64b3861f99db3aa6ca7f30f407ae2c29e1",
+          "host_signature": "oOVGs1tyQxIGBO-oXktnh_Mmn7OLuS8uFVVZV7vxKzDM8KVRFW-O1Q8ocMwNKqpUMnybXPwzqkVxLif3FNfiCQ",
+          "host_key_id": "host-key-2026",
+          "log_id": "acme#2026-07-15"
+        },
+        {
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000025",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "seq": 1,
+          "host_ts": "2026-07-15T00:00:31.000Z",
+          "previous_hash": "72312e1d0a83c0c6eff2231763c1fd64b3861f99db3aa6ca7f30f407ae2c29e1",
+          "record_hash": "b4074599741a0b3f4d8ee9587510a05bfa864c538d1c7de756018bbac99ece2f",
+          "host_signature": "a77imv9EYB_V0P6GtUOxy_2RSIRQRQN6GtBYWR20-fSkw1J6VC2wDISNowhlY7KJth31sMD0eJF_d_MycdcmDg",
+          "host_key_id": "host-key-2026",
+          "log_id": "acme#2026-07-15"
+        }
+      ],
+      "options": {},
+      "expect_kinds": [
+        "replay-detected"
+      ]
+    },
+    {
+      "name": "a-refusal-with-no-sealed-attempt-is-not-counted",
+      "records": [
+        {
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000026",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "attempted"
+          },
+          "seq": 0,
+          "host_ts": "2026-07-15T00:00:30.000Z",
+          "previous_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "record_hash": "2b35eef7a26b7ce2eeb712305d1804d40c6cf28924a721b9b63c9e6c72e4997f",
+          "host_signature": "qQF871051oANOatb5KV3tYqIil5GIXu8GiXJmq9phE3GEg4DVXf0R8LLu_OSCjgVYszsVJS3TE79bx8NAjDhAw",
+          "host_key_id": "host-key-2026",
+          "log_id": "acme#2026-07-15"
+        },
+        {
+          "event": {
+            "id": "00000000-0000-4000-8000-000000000027",
+            "spec_version": "auditable-mcp/0.5",
+            "ts": "2026-07-15T00:00:40.000Z",
+            "session_id": "0198f3a2-5c1e-7000-8000-00000000abc3",
+            "origin": "0198f3a2-5c1e-7000-8000-00000000abc0",
+            "action_type": "resources.read",
+            "mutates": false,
+            "egress": false,
+            "target_resource": {
+              "kind": "resource",
+              "ref": "answer-1"
+            },
+            "outcome": "aborted",
+            "reason": "host-unavailable"
+          },
+          "seq": 1,
+          "host_ts": "2026-07-15T00:00:31.000Z",
+          "previous_hash": "2b35eef7a26b7ce2eeb712305d1804d40c6cf28924a721b9b63c9e6c72e4997f",
+          "record_hash": "209b77bac32a93560b0629a0337a542205d9685835450c23c074a52d22bb0bdb",
+          "host_signature": "dRuJvOv2IKBghDxdJHLYI_cw4UhJZGMz_GOGSgoyj7fCE7JfEVNTf_YbCudBX3M8v3ASQBc9FYvdwJBNQ53fAA",
+          "host_key_id": "host-key-2026",
+          "log_id": "acme#2026-07-15"
+        }
+      ],
+      "options": {},
+      "expect_kinds": []
     }
   ]
 }

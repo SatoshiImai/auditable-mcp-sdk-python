@@ -9,9 +9,9 @@
 - `__aexit__` emits the terminal outcome: `success` if the body completed, `failed` if it raised.
   It never suppresses the body's exception.
 
-`AmcpSession` is one audit session - one `tools/call` (§6.3). It binds a transport, the session's id,
-id/time sources, and an optional Level-2 signer, and numbers the events it signs from 0 (§7.4). Level 1
-and Level 2 emission are identical; Level 2 only adds the signer.
+`AmcpSession` is one audit session - one `tools/call`, or one audited `resources/read` (§6.3). It binds a
+transport, the session's id, id/time sources, and an optional Level-2 signer, and numbers the events it
+signs from 0 (§7.4). Level 1 and Level 2 emission are identical; Level 2 only adds the signer.
 
 The numbering belongs to the audit session, not to the `AmcpSession` object. Under §6.4 one call can
 reach the tool as several requests carrying one `session_id`, each served by a handler invocation of its
@@ -34,16 +34,18 @@ import anyio
 from auditable_mcp import reasons
 from auditable_mcp.canonical import hash_canonical
 from auditable_mcp.clock import Clock, now_iso
+from auditable_mcp.content import content_entries
 from auditable_mcp.hashing import compute_record_hash, countersignature_payload
 from auditable_mcp.models import (
+    EMITTED_SPEC_VERSIONS,
     SESSION_ID_PATTERN,
     SPEC_VERSION,
     AbortReason,
     AcceptResponse,
-    AuditEvent,
     Outcome,
     RejectResponse,
     TargetResource,
+    emitted_event_model,
 )
 from auditable_mcp.salted_hash import disclosure_of, new_salt, salted_hash_of
 from auditable_mcp.transport import AmcpUsageError, AuditTransport
@@ -205,6 +207,8 @@ class AmcpSession:
         polluted_stop: bool | None = None,
         countersignature_verifier: CountersignatureVerifier | None = None,
         require_countersign: bool = False,
+        origin: str | None = None,
+        spec_version: str = SPEC_VERSION,
     ) -> None:
         """Bind the session to a transport, its audit session id, id/time deps, and the optional seams.
 
@@ -226,16 +230,35 @@ class AmcpSession:
         with another audit session, so one key serves any number of concurrent calls, processes, and
         hosts without their coordinating.
 
+        `origin` is set for a read's session: the session of the call whose result named the resource, as
+        the host sent it (§6.3). Its retrieval (`retrieval`) carries it. `spec_version` is the version the
+        host issued the session under (§6.3); a binding fixed at 0.4 passes that, and a 0.4 session has no
+        retrievals.
+
         Raises:
-            AmcpUsageError: If `session_id` is not a lowercase, non-nil UUID (§4, §6.3).
-            ValueError: If `require_countersign` is set without a `countersignature_verifier`, or
-                Polluted Stop is switched off where it is required.
+            AmcpUsageError: If `session_id` or `origin` is not a lowercase, non-nil UUID (§4, §6.3), or
+                `origin` is the session's own id.
+            ValueError: If `require_countersign` is set without a `countersignature_verifier`, Polluted
+                Stop is switched off where it is required, `spec_version` is not one this SDK emits, or
+                a 0.4 session is given an `origin`.
         """
         if not isinstance(session_id, str) or re.fullmatch(SESSION_ID_PATTERN, session_id) is None:
             raise AmcpUsageError(
                 f'session_id {session_id!r} is not a session id: it must be a lowercase, non-nil UUID '
                 '(§4, §6.3), such as one `new_session_id()` mints'
             )
+            # end if
+        if origin is not None and (re.fullmatch(SESSION_ID_PATTERN, origin) is None or origin == session_id):
+            raise AmcpUsageError(
+                f'origin {origin!r} is not the session of another call: it must be a lowercase, non-nil UUID '
+                "other than the read's own session (§6.3)"
+            )
+            # end if
+        if spec_version not in EMITTED_SPEC_VERSIONS:
+            raise ValueError(f'{spec_version!r} is not a version this SDK emits ({", ".join(EMITTED_SPEC_VERSIONS)})')
+            # end if
+        if origin is not None and spec_version != SPEC_VERSION:
+            raise ValueError(f'a read is audited under {SPEC_VERSION}, not {spec_version} (§6.6)')
             # end if
         # Requiring a countersign without the means to check one would accept any bytes as a signature,
         # which is worse than not requiring it at all (§11.3 Countersign Enforcement).
@@ -261,12 +284,26 @@ class AmcpSession:
         self._polluted_stop = required if polluted_stop is None else polluted_stop
         self._countersignature_verifier = countersignature_verifier
         self._require_countersign = require_countersign
+        self._origin = origin
+        self._spec_version = spec_version
         # end def
 
     @property
     def session_id(self) -> str:
         """The audit session every event of this call carries (§6.3)."""
         return self._session_id
+        # end def
+
+    @property
+    def origin(self) -> str | None:
+        """For a read's session, the session of the call whose result named the resource (§6.3)."""
+        return self._origin
+        # end def
+
+    @property
+    def spec_version(self) -> str:
+        """The version every event of this session carries (§6.3)."""
+        return self._spec_version
         # end def
 
     async def _stamp(self, event: dict[str, object], signer_seq: int | None) -> dict[str, object]:
@@ -315,6 +352,47 @@ class AmcpSession:
         )
         # end def
 
+    def retrieval(
+        self,
+        target_resource: TargetResource | dict[str, object],
+        *,
+        egress: bool = False,
+        disclose: dict[str, object] | None = None,
+        commit_salted: dict[str, object] | None = None,
+        action_type: str = 'resources.read',
+    ) -> AuditedRetrieval:
+        """Create the audited retrieval of a read, to use as `async with` (§6.6).
+
+        Serving the content is the operation: the attempt carries the session's `origin` and is sent before
+        the body runs, and the body reads the content and hands the items it serves to `served` before it
+        returns. The `success` outcome reports each item's digest and size, in order. A retrieval does not
+        mutate (§6.6). A read holds one retrieval (§6.3).
+
+        Raises:
+            AmcpUsageError: The session is not a read's: it carries no `origin`.
+        """
+        if self._origin is None:
+            raise AmcpUsageError('a retrieval belongs to a read, whose session carries an origin (§6.3)')
+            # end if
+        target = (
+            target_resource
+            if isinstance(target_resource, TargetResource)
+            else TargetResource.model_validate(target_resource)
+        )
+        return AuditedRetrieval(
+            self,
+            self._deps.new_id(),
+            action_type,
+            target,
+            mutates=False,
+            egress=egress,
+            disclose=disclose,
+            commit=None,
+            commit_salted=commit_salted,
+            origin=self._origin,
+        )
+        # end def
+
     # end class
 
 
@@ -333,6 +411,7 @@ class AuditedAction:
         disclose: dict[str, object] | None,
         commit: object | None,
         commit_salted: dict[str, object] | None = None,
+        origin: str | None = None,
     ) -> None:
         """Bind the action's immutable descriptors; the correlation id is shared by attempt and outcome."""
         self._session = session
@@ -346,6 +425,9 @@ class AuditedAction:
         # One salt per operation: the attempt and the outcome carry the same salted hash (§4.3).
         self._disclosure = disclosure_of(new_salt(), commit_salted) if commit_salted is not None else None
         self._salted_hash = salted_hash_of(self._disclosure) if self._disclosure is not None else None
+        self._origin = origin
+        # The `contents` of the success outcome, set for a retrieval by `AuditedRetrieval.served`.
+        self._contents: list[dict[str, object]] | None = None
         # Populated on a successful __aenter__; None while unaccepted.
         self.accept: AcceptResponse | None = None
         # end def
@@ -369,21 +451,28 @@ class AuditedAction:
         self, outcome: Outcome, signer_seq: int | None, reason: AbortReason | None = None
     ) -> dict[str, object]:
         """Build and stamp the wire event for `outcome`, reusing the shared correlation id."""
-        event = AuditEvent(
-            id=self._id,
-            spec_version=SPEC_VERSION,
-            ts=self._session._deps.now(),
-            session_id=self._session._session_id,
-            action_type=self._action_type,
-            mutates=self._mutates,
-            egress=self._egress,
-            target_resource=self._target,
-            outcome=outcome,
-            reason=reason,
-            action_context=self._disclose,
-            action_context_hash=self._commit_hash,
-            action_context_salted_hash=self._salted_hash,
-        )
+        members: dict[str, object] = {
+            'id': self._id,
+            'spec_version': self._session._spec_version,
+            'ts': self._session._deps.now(),
+            'session_id': self._session._session_id,
+            'action_type': self._action_type,
+            'mutates': self._mutates,
+            'egress': self._egress,
+            'target_resource': self._target,
+            'outcome': outcome,
+            'reason': reason,
+            'action_context': self._disclose,
+            'action_context_hash': self._commit_hash,
+            'action_context_salted_hash': self._salted_hash,
+        }
+        if self._origin is not None:
+            members['origin'] = self._origin
+            if outcome == Outcome.SUCCESS:
+                members['contents'] = self._contents
+                # end if
+            # end if
+        event = emitted_event_model(self._session._spec_version).model_validate(members)
         return await self._session._stamp(event.to_wire(), signer_seq)
         # end def
 
@@ -515,6 +604,47 @@ class AuditedAction:
             # not to do. The operation already happened either way.
             _logger.error('could not emit the %s outcome; the operation is left unresolved (§10.8)', outcome)
             # end try
+        # end def
+
+    # end class
+
+
+class AuditedRetrieval(AuditedAction):
+    """The retrieval of an audited read (§6.6): an audited action whose success reports what it served."""
+
+    def served(self, items: list[dict[str, object]]) -> list[dict[str, object]]:
+        """Record the content items the read serves, in the order its result carries them.
+
+        Args:
+            items: The `resources/read` content items.
+
+        Returns:
+            The same items, to return from the read.
+
+        Raises:
+            ValueError: An item carries neither a `text` nor a `blob` string (§6.6).
+        """
+        self._contents = content_entries(items)
+        return items
+        # end def
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        """As `AuditedAction`; a body that returned without calling `served` is recorded `failed` and raises.
+
+        Raises:
+            AmcpUsageError: The body completed without handing its items to `served`.
+        """
+        if exc_type is None and self._contents is None:
+            unserved = AmcpUsageError('a retrieval returned without calling served(items) (§6.6)')
+            await super().__aexit__(AmcpUsageError, unserved, None)
+            raise unserved
+            # end if
+        await super().__aexit__(exc_type, exc, tb)
         # end def
 
     # end class

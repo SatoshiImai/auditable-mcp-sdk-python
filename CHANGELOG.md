@@ -1,7 +1,39 @@
 # Changelog
 
 Changes to the Auditable MCP Python SDK. The SDK package version is independent of the
-`spec_version` it implements (currently `auditable-mcp/0.4`); this file tracks the package.
+`spec_version` it implements (currently `auditable-mcp/0.5`); this file tracks the package.
+
+## 0.5.0 - 2026-12-04
+
+Tracking spec `auditable-mcp/0.5`. The TypeScript SDK's 0.5.0 is the same change.
+
+### Breaking changes
+
+- **Emission moves to `auditable-mcp/0.5`**, so every golden digest changes. A record sealed under 0.4 still
+  verifies, read as `AuditEventV04`.
+- **`AuditEndpoint.open_session` takes `origin`, and `close_session` takes `content`** (§6.3, §7.7). An endpoint
+  of your own adds both, as keyword and positional defaults of None.
+
+### Added
+
+- **Audited reads.** `AuditHost.open_session(..., origin=...)` issues a read's session;
+  `close_session(session_id, content)` checks the content the read delivered against the sealed retrieval and
+  records `content-mismatch` (§7.7). The host refuses as `replay-detected` an attempt whose `origin` is not the
+  one it sent, one carrying `origin` in a call's session, and a second retrieval in one read (§7.1 step 4a).
+- **The retrieval** (§6.6). `AmcpSession(..., origin=...)` is a read's session, and `session.retrieval(target)`
+  wraps serving the content: the attempt carries `origin`, and `AuditedRetrieval.served(items)` makes the success
+  outcome report each item's `hash` and `size`. `content_entries`, `item_bytes`, and `wtf8` compute them.
+- **The MCP binding audits reads of linked resources.** `McpAuditReceiver` remembers each `resource_link` URI of a
+  call it audited and audits a `resources/read` of it on the same connection, with `origin`; a tool's handler reads
+  `McpAuditCall.origin`. `AuditedStreamableHTTP` takes an audited `resources/read` as it takes a `tools/call`.
+- **A session fixed at 0.4.** A host whose capability names `auditable-mcp/0.4` issues 0.4 sessions and ingests
+  0.4 events, and `AmcpSession(..., spec_version=EARLIER_EMITTED_SPEC_VERSION)` emits them, for a binding whose
+  own version fixes its events there (Auditable A2A 0.1). Neither audits a read.
+- **A partition's versions only move forward** (§6.3). `AuditHost.resume` refuses a partition holding a record of
+  a later version than the host's, and a session left open (`open_sessions`) of another version.
+- **Verifier** (§11.4): a session holding more than one retrieval attempt id, or more than one `origin`, is
+  reported `replay-detected`.
+- Vendored spec 0.5, with `vectors/resource-read.json` reproduced by the conformance tests.
 
 ## 0.4.1 - 2026-12-02
 
