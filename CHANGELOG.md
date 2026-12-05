@@ -3,6 +3,18 @@
 Changes to the Auditable MCP Python SDK. The SDK package version is independent of the
 `spec_version` it implements (currently `auditable-mcp/0.5`); this file tracks the package.
 
+## 0.5.1 - 2026-12-05
+
+Tracking spec `auditable-mcp/0.5`. The TypeScript SDK's 0.5.1 is the same change.
+
+### Added
+
+- **Verification goes on from a checkpoint.** `verify_chain` and `verify_ledger` return a `checkpoint` on the
+  report, and take `resume_from`: given the records sealed since, they report what a verification of the whole
+  chain would, without recomputing what was verified before. The checkpoint stands for everything the §11.4
+  procedures carry across records (correlation, the `signer_seq` accounting, the retrieval checks, the version
+  order), is made only by a verification, and is refused if made up or used under other out-of-band inputs.
+
 ## 0.5.0 - 2026-12-04
 
 Tracking spec `auditable-mcp/0.5`. The TypeScript SDK's 0.5.0 is the same change.
