@@ -135,6 +135,7 @@ from auditable_mcp.verify import (
     RecordAdapter,
     SignatureChecker,
     UnaccountedSignerSeq,
+    VerifyCheckpoint,
     VerifyIssue,
     VerifyReport,
     unaccounted_signer_seq,
@@ -142,7 +143,7 @@ from auditable_mcp.verify import (
     verify_ledger,
 )
 
-__version__ = '0.5.0'
+__version__ = '0.5.1'
 
 __all__ = [
     'tool_key_pkcs8',
@@ -253,6 +254,7 @@ __all__ = [
     'verify_ecdsa_signature',
     'verify_ed25519_signature',
     'verify_ledger',
+    'VerifyCheckpoint',
     'VerifyIssue',
     'VerifyReport',
     'WireModel',
