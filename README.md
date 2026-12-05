@@ -57,9 +57,9 @@ Alpha, tracking `auditable-mcp/0.5`. The public API is unstable while the spec i
 Releases are published as tags of this repository, not to PyPI:
 
 ```bash
-pip install "auditable-mcp-sdk @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.0"         # core
-pip install "auditable-mcp-sdk[mcp] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.0"    # + the MCP wire binding (official mcp SDK)
-pip install "auditable-mcp-sdk[aws] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.0"    # + AWS KMS adapter (boto3)
+pip install "auditable-mcp-sdk @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.1"         # core
+pip install "auditable-mcp-sdk[mcp] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.1"    # + the MCP wire binding (official mcp SDK)
+pip install "auditable-mcp-sdk[aws] @ git+https://github.com/SatoshiImai/auditable-mcp-sdk-python.git@v0.5.1"    # + AWS KMS adapter (boto3)
 ```
 
 Requires Python 3.12+.
@@ -342,6 +342,29 @@ if not report.ok:
 Without the checkers, a Level-2 ledger still reports `ok=True`, with
 `unchecked=('level-2-signature',)`: the chain holds, and nobody looked at the signatures. Read
 `report.complete` (ok and nothing unchecked) where that difference matters.
+
+A chain that keeps growing need not be recomputed from genesis each time. Keep the `checkpoint` a report
+returns, and verify only the records sealed since, going on from it; the report is the one a verification of
+the whole chain would return. This is the practice of a transparency-log auditor that keeps the last checkpoint
+it verified ([C2SP tlog-checkpoint](https://c2sp.org/tlog-checkpoint)), with the chain's own link standing in
+for a consistency proof.
+
+```python
+first = verify_ledger(records)
+# later, once the chain has grown
+report = verify_ledger(new_records, anchored_digest=trusted_tail_digest, resume_from=first.checkpoint)
+```
+
+- A checkpoint is made only by a verification, and stands for everything the §11.4 procedures carry from one
+  record to the next. It is the verifier's own record of a chain it recomputed from genesis; it is not a
+  position that can be supplied from elsewhere, and one that was not returned by a verification is refused.
+- Pass the same adapter, checkers, and out-of-band inputs as the verification that made it. Those that can be
+  compared (`expected_principal`, `countersignature_required`, `expected_identity`) are, and a difference is
+  refused.
+- What going on does not recompute is the records before the checkpoint. A record there whose body was changed
+  afterwards is found only by verifying the whole chain again, so a verifier that keeps a checkpoint also
+  verifies the whole chain from time to time. A record that went missing or was replaced at the checkpoint
+  itself is found, because the next record does not link to what was verified.
 
 ### Keys
 

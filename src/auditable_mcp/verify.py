@@ -8,14 +8,16 @@ untrusted storage. `verify_chain` checks chain integrity alone (§8.3); `verify_
 event-schema validation on top (§7.1).
 """
 
+import weakref
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from auditable_mcp import fields, reasons
 from auditable_mcp.canonical import MAX_SAFE_INTEGER, CanonicalizationError, outside_canonical_domain
 from auditable_mcp.hashing import GENESIS_HASH, compute_record_hash, countersignature_payload
 from auditable_mcp.ledger import SealedRecord
 from auditable_mcp.models import KNOWN_SPEC_VERSIONS, Outcome, first_sealed_validation_error
+from auditable_mcp.transport import AmcpUsageError
 
 # A verifier reports only the §7.6 Tier-1 anomaly kinds. Aliased here for convenience; finer causes
 # (out-of-order, a broken previous_hash link) go in the issue `detail` as a Tier-2 diagnostic.
@@ -79,6 +81,25 @@ class VerifyIssue:
     # end class
 
 
+@dataclass(frozen=True, eq=False)
+class VerifyCheckpoint:
+    """Where a verification stopped, to go on from once the chain has grown (`resume_from`).
+
+    It stands for everything the §11.4 procedures carry from one record to the next, held by the verifier,
+    so that a later verification of the records sealed since reports what one of the whole chain would.
+    Made only by `verify_chain` and `verify_ledger`: a checkpoint always stands on a chain this verifier
+    recomputed from genesis, and a position supplied from elsewhere is refused. Using one does not change it.
+
+    Attributes:
+        count: How many records the verification has read: the `seq` the next record must carry.
+        computed_digest: The recomputed `record_hash` of the last record read.
+    """
+
+    count: int
+    computed_digest: str
+    # end class
+
+
 @dataclass(frozen=True)
 class VerifyReport:
     """The result of verifying a ledger.
@@ -96,6 +117,8 @@ class VerifyReport:
     computed_digest: str
     issues: list[VerifyIssue]
     unchecked: tuple[str, ...] = ()
+    # Where this verification stopped, to go on from with `resume_from`.
+    checkpoint: VerifyCheckpoint | None = None
 
     @property
     def complete(self) -> bool:
@@ -265,50 +288,201 @@ def unaccounted_signer_seq(events: Iterable[Mapping[str, object]]) -> list[Unacc
         One entry per maximal run of unaccounted values, per key and session in order of first
         appearance, ascending.
     """
-    sealed_attempts: set[tuple[object, object]] = set()
-    groups: dict[tuple[str, str], list[tuple[int, Mapping[str, object], bool]]] = {}
+    accounting = _Accounting()
     for event in events:
+        accounting.read(event)
+        # end for
+    return accounting.unaccounted()
+    # end def
+
+
+@dataclass
+class _Accounting:
+    """What §11.4's accounting has read so far, carried from one record to the next and across a checkpoint."""
+
+    sealed_attempts: set[tuple[object, object]] = field(default_factory=set)
+    # Per key and session: each sealed `signer_seq`, and whether its record is a refusal (§7.2).
+    groups: dict[tuple[str, str], list[tuple[int, bool]]] = field(default_factory=dict)
+
+    def read(self, event: object) -> None:
+        """Read one event, in chain order."""
         if not isinstance(event, Mapping):
-            continue
+            return
             # end if
         # An outcome correlates only with an attempt sealed before it (§7.2).
         correlation_key = (event.get(fields.SESSION_ID), event.get(fields.ID))
-        correlated = correlation_key in sealed_attempts
+        correlated = correlation_key in self.sealed_attempts
         if event.get(fields.OUTCOME) == Outcome.ATTEMPTED:
-            sealed_attempts.add(correlation_key)
+            self.sealed_attempts.add(correlation_key)
             # end if
         numbered = _numbered(event)
         if numbered is not None:
             key_id, session_id, signer_seq = numbered
-            groups.setdefault((key_id, session_id), []).append((signer_seq, event, correlated))
+            refusal = (
+                event.get(fields.OUTCOME) == Outcome.ABORTED
+                and event.get(fields.REASON) in _REFUSAL_REASONS
+                and not correlated
+            )
+            self.groups.setdefault((key_id, session_id), []).append((signer_seq, refusal))
             # end if
-        # end for
-    unaccounted: list[UnaccountedSignerSeq] = []
-    for (key_id, session_id), group in groups.items():
-        missing = _missing_runs({signer_seq for signer_seq, _event, _correlated in group})
-        refusals = sorted(
-            signer_seq
-            for signer_seq, event, correlated in group
-            if event.get(fields.OUTCOME) == Outcome.ABORTED
-            and event.get(fields.REASON) in _REFUSAL_REASONS
-            and not correlated
-        )
-        # The smallest value still missing below a refusal is always the first of the first run.
-        for refusal in refusals:
-            if not missing or missing[0][0] >= refusal:
-                continue
-                # end if
-            missing[0][0] += 1
-            if missing[0][0] > missing[0][1]:
-                missing.pop(0)
-                # end if
+        # end def
+
+    def unaccounted(self) -> list[UnaccountedSignerSeq]:
+        """The unaccounted runs of what has been read, leaving the accounting as it was."""
+        unaccounted: list[UnaccountedSignerSeq] = []
+        for (key_id, session_id), group in self.groups.items():
+            missing = _missing_runs({signer_seq for signer_seq, _refusal in group})
+            refusals = sorted(signer_seq for signer_seq, refusal in group if refusal)
+            # The smallest value still missing below a refusal is always the first of the first run.
+            for refusal in refusals:
+                if not missing or missing[0][0] >= refusal:
+                    continue
+                    # end if
+                missing[0][0] += 1
+                if missing[0][0] > missing[0][1]:
+                    missing.pop(0)
+                    # end if
+                # end for
+            unaccounted.extend(
+                UnaccountedSignerSeq(key_id=key_id, session_id=session_id, first=first, last=last)
+                for first, last in missing
+            )
             # end for
-        unaccounted.extend(
-            UnaccountedSignerSeq(key_id=key_id, session_id=session_id, first=first, last=last)
-            for first, last in missing
+        return unaccounted
+        # end def
+
+    def copy(self) -> '_Accounting':
+        """A copy that reading does not share with this one."""
+        return _Accounting(
+            sealed_attempts=set(self.sealed_attempts),
+            groups={group: list(values) for group, values in self.groups.items()},
         )
-        # end for
-    return unaccounted
+        # end def
+
+    # end class
+
+
+@dataclass
+class _ChainState:
+    """Everything `verify_chain` carries from one record to the next."""
+
+    count: int = 0
+    prev_recomputed: str = GENESIS_HASH
+    attempted_ids: set[object] = field(default_factory=set)
+    numbered: set[tuple[str, str, int]] = field(default_factory=set)
+    countersignature_unchecked: bool = False
+    l2_unchecked: bool = False
+    # The findings of the records read, in chain order; the whole-chain findings are added at the end.
+    record_issues: list[VerifyIssue] = field(default_factory=list)
+    accounting: _Accounting = field(default_factory=_Accounting)
+
+    def copy(self) -> '_ChainState':
+        """A copy that reading does not share with this one."""
+        return _ChainState(
+            count=self.count,
+            prev_recomputed=self.prev_recomputed,
+            attempted_ids=set(self.attempted_ids),
+            numbered=set(self.numbered),
+            countersignature_unchecked=self.countersignature_unchecked,
+            l2_unchecked=self.l2_unchecked,
+            record_issues=list(self.record_issues),
+            accounting=self.accounting.copy(),
+        )
+        # end def
+
+    # end class
+
+
+@dataclass
+class _LedgerState:
+    """What `verify_ledger` carries beyond the chain's."""
+
+    sealed_errors: list[VerifyIssue] = field(default_factory=list)
+    regressions: list[VerifyIssue] = field(default_factory=list)
+    latest: int = -1
+    latest_version: str = ''
+    retrieval_attempts: set[object] = field(default_factory=set)
+    retrieval_ids: dict[str, set[str]] = field(default_factory=dict)
+    origins: dict[str, set[str]] = field(default_factory=dict)
+
+    def copy(self) -> '_LedgerState':
+        """A copy that reading does not share with this one."""
+        return _LedgerState(
+            sealed_errors=list(self.sealed_errors),
+            regressions=list(self.regressions),
+            latest=self.latest,
+            latest_version=self.latest_version,
+            retrieval_attempts=set(self.retrieval_attempts),
+            retrieval_ids={session: set(ids) for session, ids in self.retrieval_ids.items()},
+            origins={session: set(values) for session, values in self.origins.items()},
+        )
+        # end def
+
+    # end class
+
+
+@dataclass
+class _CheckpointState:
+    """What a checkpoint stands for, out of the caller's reach."""
+
+    kind: str
+    inputs: tuple[object, ...]
+    chain: _ChainState
+    ledger: _LedgerState | None
+    # end class
+
+
+# A checkpoint is a handle; its state is held here, so a caller cannot make one up.
+_CHECKPOINT_STATES: 'weakref.WeakKeyDictionary[VerifyCheckpoint, _CheckpointState]' = weakref.WeakKeyDictionary()
+
+
+def _comparable_inputs(
+    expected_principal: object | None, expected_identity: ExpectedIdentity | None, countersignature_required: bool
+) -> tuple[object, ...]:
+    """The out-of-band inputs a checkpoint can be compared on; a verification goes on only under the same ones."""
+    identity = (
+        None if expected_identity is None else (expected_identity.log_id, tuple(sorted(expected_identity.host_key_ids)))
+    )
+    return (expected_principal, identity, countersignature_required)
+    # end def
+
+
+def _make_checkpoint(state: _CheckpointState) -> VerifyCheckpoint:
+    """A checkpoint standing for `state`."""
+    checkpoint = VerifyCheckpoint(count=state.chain.count, computed_digest=state.chain.prev_recomputed)
+    _CHECKPOINT_STATES[checkpoint] = state
+    return checkpoint
+    # end def
+
+
+def _resumed_state(checkpoint: VerifyCheckpoint | None, kind: str, inputs: tuple[object, ...]) -> _CheckpointState:
+    """The state a verification goes on from: a copy, so the checkpoint it came from stays as it was.
+
+    Raises:
+        AmcpUsageError: The checkpoint was not returned by a verification, is the other function's, or was made
+            under other out-of-band inputs.
+    """
+    if checkpoint is None:
+        return _CheckpointState(
+            kind=kind, inputs=inputs, chain=_ChainState(), ledger=_LedgerState() if kind == 'ledger' else None
+        )
+        # end if
+    state = _CHECKPOINT_STATES.get(checkpoint)
+    if state is None:
+        raise AmcpUsageError('resume_from must be the checkpoint a verification returned, not a made-up position')
+        # end if
+    if state.kind != kind:
+        raise AmcpUsageError(f'resume_from is a checkpoint of verify_{state.kind}; go on with that function')
+        # end if
+    if state.inputs != inputs:
+        raise AmcpUsageError('resume_from was made under other out-of-band inputs; verify the whole chain instead')
+        # end if
+    return _CheckpointState(
+        kind=kind,
+        inputs=inputs,
+        chain=state.chain.copy(),
+        ledger=None if state.ledger is None else state.ledger.copy(),
+    )
     # end def
 
 
@@ -322,6 +496,7 @@ def verify_chain(
     signature_checker: SignatureChecker | None = None,
     expected_identity: ExpectedIdentity | None = None,
     countersignature_required: bool = False,
+    resume_from: VerifyCheckpoint | None = None,
 ) -> VerifyReport:
     """Verify chain integrity alone, independent of the event vocabulary (§8.3).
 
@@ -356,10 +531,18 @@ def verify_chain(
         countersignature_required: The chain must be countersigned, supplied out-of-band (§11.4). An
             uncountersigned record is then `host-signature-invalid`: a storage-level attacker can strip
             a countersignature it cannot forge.
+        resume_from: Go on from where an earlier verification of the same chain stopped: the `checkpoint` its
+            report returned, with only the records sealed since in `records` (`seq` from its `count` on). The
+            report is the one a verification of the whole chain from genesis would return. Pass the same
+            adapter, checkers and out-of-band inputs as the verification that made it.
 
     Returns:
         A report; `ok` is True only when no issues were found. A record that cannot be canonicalized is
         reported `schema-invalid` and the chain is checked on either side of it; nothing raises.
+
+    Raises:
+        AmcpUsageError: `resume_from` was not returned by a `verify_chain`, or was made under other out-of-band
+            inputs.
     """
     # §11.4 compares the expectation and the bound identity as values. A structured expectation would
     # be compared by value here and by identity in the TypeScript port, so two conforming verifiers
@@ -369,15 +552,77 @@ def verify_chain(
             'the expected principal is compared as a value; reduce a structured identity to a primitive (§10.10, §11.4)'
         )
         # end if
-    issues: list[VerifyIssue] = []
-    attempted_ids: set[object] = set()
-    numbered: set[tuple[str, str, int]] = set()
-    prev_recomputed = GENESIS_HASH
-    countersignature_unchecked = False
-    l2_unchecked = False
+    state = _resumed_state(
+        resume_from, 'chain', _comparable_inputs(expected_principal, expected_identity, countersignature_required)
+    )
+    report = _run_chain(
+        records,
+        state.chain,
+        anchored_digest,
+        adapter=adapter,
+        expected_principal=expected_principal,
+        countersignature_checker=countersignature_checker,
+        signature_checker=signature_checker,
+        expected_identity=expected_identity,
+        countersignature_required=countersignature_required,
+    )
+    return _with_checkpoint(report, _make_checkpoint(state))
+    # end def
 
-    for index, record in enumerate(records):
+
+def _with_checkpoint(report: VerifyReport, checkpoint: VerifyCheckpoint) -> VerifyReport:
+    """`report` carrying `checkpoint`."""
+    return VerifyReport(
+        ok=report.ok,
+        count=report.count,
+        computed_digest=report.computed_digest,
+        issues=report.issues,
+        unchecked=report.unchecked,
+        checkpoint=checkpoint,
+    )
+    # end def
+
+
+def _run_chain(
+    records: list[SealedRecord],
+    state: _ChainState,
+    anchored_digest: str | None,
+    *,
+    adapter: RecordAdapter,
+    expected_principal: object | None,
+    countersignature_checker: CountersignatureChecker | None,
+    signature_checker: SignatureChecker | None,
+    expected_identity: ExpectedIdentity | None,
+    countersignature_required: bool,
+) -> VerifyReport:
+    """Read `records` on from `state`, which they advance, and report the whole chain read so far.
+
+    Args:
+        records: The records that continue the chain `state` has read: the first carries `seq` `state.count`.
+        state: What the verification has read so far.
+        anchored_digest: As `verify_chain`'s.
+        adapter: As `verify_chain`'s.
+        expected_principal: As `verify_chain`'s.
+        countersignature_checker: As `verify_chain`'s.
+        signature_checker: As `verify_chain`'s.
+        expected_identity: As `verify_chain`'s.
+        countersignature_required: As `verify_chain`'s.
+
+    Returns:
+        The report of the whole chain read so far, without its checkpoint.
+    """
+    issues = state.record_issues
+    attempted_ids = state.attempted_ids
+    numbered = state.numbered
+    prev_recomputed = state.prev_recomputed
+    countersignature_unchecked = state.countersignature_unchecked
+    l2_unchecked = state.l2_unchecked
+    offset = state.count
+
+    for position, record in enumerate(records):
+        index = offset + position
         event = record.event
+        state.accounting.read(adapter.event_of(event))
 
         if record.seq != index:
             # Out-of-order rolls up to seq-gap (Tier-1); the direction is a Tier-2 detail.
@@ -539,13 +784,18 @@ def verify_chain(
 
         prev_recomputed = recomputed
         # end for
+    state.prev_recomputed = prev_recomputed
+    state.countersignature_unchecked = countersignature_unchecked
+    state.l2_unchecked = l2_unchecked
+    state.count = offset + len(records)
 
     # §11.4: a `signer_seq` missing within one key's sequence in one session, and not accounted for by
     # a sealed refusal, may mark a suppressed event. It is computable from the records alone - no
     # registry - so a verifier that omits it is silently dropping the one suppression signal the ledger
     # carries.
-    for gap in unaccounted_signer_seq(adapter.event_of(record.event) for record in records):  # type: ignore[misc]
-        issues.append(
+    whole = list(issues)
+    for gap in state.accounting.unaccounted():
+        whole.append(
             VerifyIssue(
                 seq=None,
                 kind=SIGNER_SEQ_GAP,
@@ -558,7 +808,7 @@ def verify_chain(
 
     computed_digest = prev_recomputed
     if anchored_digest is not None and anchored_digest != computed_digest:
-        issues.append(
+        whole.append(
             VerifyIssue(
                 seq=None, kind=DIGEST_MISMATCH, detail=f'anchored {anchored_digest} != computed {computed_digest}'
             )
@@ -571,10 +821,10 @@ def verify_chain(
         if applicable
     )
     return VerifyReport(
-        ok=len(issues) == 0,
-        count=len(records),
+        ok=len(whole) == 0,
+        count=state.count,
         computed_digest=computed_digest,
-        issues=issues,
+        issues=whole,
         unchecked=unchecked,
     )
     # end def
@@ -590,6 +840,7 @@ def verify_ledger(
     signature_checker: SignatureChecker | None = None,
     expected_identity: ExpectedIdentity | None = None,
     countersignature_required: bool = False,
+    resume_from: VerifyCheckpoint | None = None,
 ) -> VerifyReport:
     """Verify chain integrity and A-MCP event-schema conformance (§8.3 + §7.1).
 
@@ -610,12 +861,28 @@ def verify_ledger(
         signature_checker: Forwarded to `verify_chain`.
         expected_identity: Forwarded to `verify_chain`.
         countersignature_required: Forwarded to `verify_chain`.
+        resume_from: As `verify_chain`'s, for a checkpoint a `verify_ledger` returned.
 
     Returns:
         A report; `ok` is True only when no issues were found.
+
+    Raises:
+        AmcpUsageError: `resume_from` was not returned by a `verify_ledger`, or was made under other out-of-band
+            inputs.
     """
-    report = verify_chain(
+    if expected_principal is not None and not isinstance(expected_principal, str | int | float | bool):
+        raise ValueError(
+            'the expected principal is compared as a value; reduce a structured identity to a primitive (§10.10, §11.4)'
+        )
+        # end if
+    state = _resumed_state(
+        resume_from, 'ledger', _comparable_inputs(expected_principal, expected_identity, countersignature_required)
+    )
+    ledger = state.ledger if state.ledger is not None else _LedgerState()
+    state.ledger = ledger
+    report = _run_chain(
         records,
+        state.chain,
         anchored_digest,
         adapter=adapter,
         expected_principal=expected_principal,
@@ -624,16 +891,20 @@ def verify_ledger(
         expected_identity=expected_identity,
         countersignature_required=countersignature_required,
     )
-    already = [issue.seq for issue in report.issues if issue.kind == SCHEMA_INVALID]
-    schema_issues = [
+    already = {issue.seq for issue in report.issues if issue.kind == SCHEMA_INVALID}
+    ledger.sealed_errors.extend(
         VerifyIssue(seq=record.seq, kind=SCHEMA_INVALID, detail=error)
         for record in records
         if record.seq not in already and (error := _sealed_error(adapter.event_of(record.event))) is not None
-    ]
-    schema_issues.extend(_version_regressions(records, adapter))
-    schema_issues.extend(_retrieval_issues(records, adapter))
+    )
+    for record in records:
+        _read_version(ledger, record, adapter)
+        _read_retrieval(ledger, record, adapter)
+        # end for
+    checkpoint = _make_checkpoint(state)
+    schema_issues = [*ledger.sealed_errors, *ledger.regressions, *_retrieval_issues(ledger)]
     if not schema_issues:
-        return report
+        return _with_checkpoint(report, checkpoint)
         # end if
     return VerifyReport(
         ok=False,
@@ -641,92 +912,92 @@ def verify_ledger(
         computed_digest=report.computed_digest,
         issues=[*report.issues, *schema_issues],
         unchecked=report.unchecked,
+        checkpoint=checkpoint,
     )
     # end def
 
 
-def _version_regressions(records: list[SealedRecord], adapter: RecordAdapter) -> list[VerifyIssue]:
-    """Report each record of an earlier `spec_version` sealed after one of a later version (§11.4).
+def _read_version(ledger: _LedgerState, record: SealedRecord, adapter: RecordAdapter) -> None:
+    """Report the record if it is of an earlier `spec_version` than one sealed before it (§11.4).
 
     No conforming host seals it (§4 pins `spec_version`), so only a rewrite places it there.
 
     Args:
-        records: The sealed records in append order.
-        adapter: Extracts the embedded a-MCP event of each record.
-
-    Returns:
-        One `schema-invalid` issue per record whose version goes backwards.
+        ledger: What the verification has read so far, which the record advances.
+        record: The next sealed record.
+        adapter: Extracts the embedded a-MCP event of the record.
     """
-    issues: list[VerifyIssue] = []
-    latest = -1
-    latest_version = ''
-    for record in records:
-        inner = adapter.event_of(record.event)
-        version = inner.get(fields.SPEC_VERSION) if isinstance(inner, Mapping) else None
-        rank = _VERSION_RANK.get(version) if isinstance(version, str) else None
-        if rank is None:
-            continue
-            # end if
-        if rank < latest:
-            issues.append(
-                VerifyIssue(
-                    seq=record.seq,
-                    kind=SCHEMA_INVALID,
-                    detail=f'{version} sealed after a record of {latest_version} (versions do not go backwards)',
-                )
+    inner = adapter.event_of(record.event)
+    version = inner.get(fields.SPEC_VERSION) if isinstance(inner, Mapping) else None
+    rank = _VERSION_RANK.get(version) if isinstance(version, str) else None
+    if rank is None:
+        return
+        # end if
+    if rank < ledger.latest:
+        ledger.regressions.append(
+            VerifyIssue(
+                seq=record.seq,
+                kind=SCHEMA_INVALID,
+                detail=f'{version} sealed after a record of {ledger.latest_version} (versions do not go backwards)',
             )
-        else:
-            latest, latest_version = rank, str(version)
-            # end if
-        # end for
-    return issues
+        )
+    else:
+        ledger.latest, ledger.latest_version = rank, str(version)
+        # end if
     # end def
 
 
-def _retrieval_issues(records: list[SealedRecord], adapter: RecordAdapter) -> list[VerifyIssue]:
-    """The per-session retrieval checks a verifier makes from the ledger alone (§11.4).
+def _read_retrieval(ledger: _LedgerState, record: SealedRecord, adapter: RecordAdapter) -> None:
+    """Read one record into the per-session retrieval checks (§11.4).
 
     Counted over attempts and the outcomes that correlate to a sealed attempt, since an aborted outcome with
-    none accounts for a refusal (§7.2): a session holding more than one retrieval attempt id, or more than one
-    `origin`, is `replay-detected`. Whether a session was a read's is not in the ledger.
+    none accounts for a refusal (§7.2).
 
     Args:
-        records: The sealed records in append order.
-        adapter: Reads each record's correlation key, attempt flag, and embedded a-MCP event.
+        ledger: What the verification has read so far, which the record advances.
+        record: The next sealed record.
+        adapter: Reads the record's correlation key, attempt flag, and embedded a-MCP event.
+    """
+    key = adapter.id_of(record.event)
+    if adapter.is_attempt(record.event):
+        ledger.retrieval_attempts.add(key)
+    elif key not in ledger.retrieval_attempts:
+        return
+        # end if
+    inner = adapter.event_of(record.event)
+    if not isinstance(inner, Mapping):
+        return
+        # end if
+    origin = inner.get(fields.ORIGIN)
+    session_id = inner.get(fields.SESSION_ID)
+    if not isinstance(origin, str) or not isinstance(session_id, str):
+        return
+        # end if
+    ledger.retrieval_ids.setdefault(session_id, set()).add(str(inner.get(fields.ID)))
+    ledger.origins.setdefault(session_id, set()).add(origin)
+    # end def
+
+
+def _retrieval_issues(ledger: _LedgerState) -> list[VerifyIssue]:
+    """The per-session retrieval findings of what has been read (§11.4).
+
+    A session holding more than one retrieval attempt id, or more than one `origin`, is `replay-detected`.
+    Whether a session was a read's is not in the ledger.
+
+    Args:
+        ledger: What the verification has read so far.
 
     Returns:
         One `replay-detected` issue per condition per session, in session order.
     """
-    attempts: set[object] = set()
-    retrieval_ids: dict[str, set[str]] = {}
-    origins: dict[str, set[str]] = {}
-    for record in records:
-        key = adapter.id_of(record.event)
-        if adapter.is_attempt(record.event):
-            attempts.add(key)
-        elif key not in attempts:
-            continue
-            # end if
-        inner = adapter.event_of(record.event)
-        if not isinstance(inner, Mapping):
-            continue
-            # end if
-        origin = inner.get(fields.ORIGIN)
-        session_id = inner.get(fields.SESSION_ID)
-        if not isinstance(origin, str) or not isinstance(session_id, str):
-            continue
-            # end if
-        retrieval_ids.setdefault(session_id, set()).add(str(inner.get(fields.ID)))
-        origins.setdefault(session_id, set()).add(origin)
-        # end for
     issues: list[VerifyIssue] = []
-    for session_id in sorted(retrieval_ids):
-        if len(retrieval_ids[session_id]) > 1:
+    for session_id in sorted(ledger.retrieval_ids):
+        if len(ledger.retrieval_ids[session_id]) > 1:
             issues.append(
                 VerifyIssue(seq=None, kind=REPLAY_DETECTED, detail=f'session {session_id}: more than one retrieval')
             )
             # end if
-        if len(origins[session_id]) > 1:
+        if len(ledger.origins[session_id]) > 1:
             issues.append(
                 VerifyIssue(seq=None, kind=REPLAY_DETECTED, detail=f'session {session_id}: more than one origin')
             )
