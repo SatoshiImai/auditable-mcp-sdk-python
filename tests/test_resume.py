@@ -226,3 +226,62 @@ def test_says_how_far_it_read_and_the_tail_it_computed() -> None:
     assert report.checkpoint.count == 2
     assert report.checkpoint.computed_digest == report.computed_digest
     # end def
+
+
+def _awkward() -> list[SealedRecord]:
+    """Records that cannot be canonicalized, and one claiming the `seq` of a record before it."""
+    records = _chain([_event(1), _event(2), _event(3), _event(4), _event(5), _event(5, 'success')])
+    records[1] = dataclasses.replace(
+        records[1], event={key: value for key, value in records[1].event.items() if key != 'action_type'}
+    )
+    records[2] = dataclasses.replace(records[2], event={**records[2].event, 'n': 2**60})
+    records[3] = dataclasses.replace(records[3], seq=1, event={**records[3].event, 'n': 2**60})
+    return records
+    # end def
+
+
+@pytest.mark.parametrize('verify', VERIFIERS)
+def test_reports_what_the_whole_chain_reports_around_records_that_cannot_be_canonicalized(verify: Verify) -> None:
+    """A finding the chain makes later for a `seq` decides what the ledger reports of it, whichever piece it is in."""
+    records = _awkward()
+    whole = verify(records)
+    for cut in range(len(records) + 1):
+        assert _in_pieces(verify, records, [cut]) == whole, f'cut at {cut}'
+        # end for
+    # end def
+
+
+@pytest.mark.parametrize('verify', VERIFIERS)
+def test_a_piece_of_no_records_changes_nothing(verify: Verify) -> None:
+    records = _eventful()
+    assert _in_pieces(verify, records, [4, 4, 4, 9], **OPTIONS) == verify(records, **OPTIONS)
+    # end def
+
+
+def test_refuses_to_go_on_with_a_checker_where_there_was_none() -> None:
+    """Checked up to the checkpoint and not after, a chain would report what no verification of it reports."""
+    records = _chain([_event(1), _event(1, 'success')])
+    first = verify_ledger(records[:1])
+    with pytest.raises(AmcpUsageError):
+        verify_ledger(records[1:], resume_from=first.checkpoint, signature_checker=lambda event: True)
+        # end with
+    with pytest.raises(AmcpUsageError):
+        verify_ledger(records[1:], resume_from=first.checkpoint, countersignature_checker=lambda key, sig, data: True)
+        # end with
+    # end def
+
+
+def test_refuses_what_is_not_a_checkpoint_as_a_usage_error() -> None:
+    records = _chain([_event(1), _event(1, 'success')])
+    for not_one in ({'count': 1, 'computed_digest': '0' * 64}, 'checkpoint'):
+        with pytest.raises(AmcpUsageError):
+            verify_ledger(records[1:], resume_from=not_one)  # type: ignore[arg-type]
+            # end with
+        # end for
+    # end def
+
+
+def test_two_reports_of_the_same_findings_are_equal_whichever_verification_made_them() -> None:
+    records = _eventful()
+    assert verify_ledger(records, **OPTIONS) == verify_ledger(records, **OPTIONS)
+    # end def

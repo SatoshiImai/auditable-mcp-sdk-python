@@ -117,8 +117,9 @@ class VerifyReport:
     computed_digest: str
     issues: list[VerifyIssue]
     unchecked: tuple[str, ...] = ()
-    # Where this verification stopped, to go on from with `resume_from`.
-    checkpoint: VerifyCheckpoint | None = None
+    # Where this verification stopped, to go on from with `resume_from`. Not compared: two reports of the same
+    # findings are equal whichever verification made them.
+    checkpoint: VerifyCheckpoint | None = field(default=None, compare=False)
 
     @property
     def complete(self) -> bool:
@@ -437,13 +438,27 @@ _CHECKPOINT_STATES: 'weakref.WeakKeyDictionary[VerifyCheckpoint, _CheckpointStat
 
 
 def _comparable_inputs(
-    expected_principal: object | None, expected_identity: ExpectedIdentity | None, countersignature_required: bool
+    expected_principal: object | None,
+    expected_identity: ExpectedIdentity | None,
+    countersignature_required: bool,
+    countersignature_checker: CountersignatureChecker | None,
+    signature_checker: SignatureChecker | None,
 ) -> tuple[object, ...]:
-    """The out-of-band inputs a checkpoint can be compared on; a verification goes on only under the same ones."""
+    """The inputs a checkpoint can be compared on; a verification goes on only under the same ones.
+
+    The checkers themselves cannot be compared, but whether there is one can: a chain checked with one up to the
+    checkpoint and without one after it would report what no verification of the whole chain reports.
+    """
     identity = (
         None if expected_identity is None else (expected_identity.log_id, tuple(sorted(expected_identity.host_key_ids)))
     )
-    return (expected_principal, identity, countersignature_required)
+    return (
+        expected_principal,
+        identity,
+        countersignature_required,
+        countersignature_checker is not None,
+        signature_checker is not None,
+    )
     # end def
 
 
@@ -467,7 +482,7 @@ def _resumed_state(checkpoint: VerifyCheckpoint | None, kind: str, inputs: tuple
             kind=kind, inputs=inputs, chain=_ChainState(), ledger=_LedgerState() if kind == 'ledger' else None
         )
         # end if
-    state = _CHECKPOINT_STATES.get(checkpoint)
+    state = _CHECKPOINT_STATES.get(checkpoint) if isinstance(checkpoint, VerifyCheckpoint) else None
     if state is None:
         raise AmcpUsageError('resume_from must be the checkpoint a verification returned, not a made-up position')
         # end if
@@ -553,7 +568,15 @@ def verify_chain(
         )
         # end if
     state = _resumed_state(
-        resume_from, 'chain', _comparable_inputs(expected_principal, expected_identity, countersignature_required)
+        resume_from,
+        'chain',
+        _comparable_inputs(
+            expected_principal,
+            expected_identity,
+            countersignature_required,
+            countersignature_checker,
+            signature_checker,
+        ),
     )
     report = _run_chain(
         records,
@@ -876,7 +899,15 @@ def verify_ledger(
         )
         # end if
     state = _resumed_state(
-        resume_from, 'ledger', _comparable_inputs(expected_principal, expected_identity, countersignature_required)
+        resume_from,
+        'ledger',
+        _comparable_inputs(
+            expected_principal,
+            expected_identity,
+            countersignature_required,
+            countersignature_checker,
+            signature_checker,
+        ),
     )
     ledger = state.ledger if state.ledger is not None else _LedgerState()
     state.ledger = ledger
@@ -891,18 +922,21 @@ def verify_ledger(
         expected_identity=expected_identity,
         countersignature_required=countersignature_required,
     )
-    already = {issue.seq for issue in report.issues if issue.kind == SCHEMA_INVALID}
+    # Every record's own error is kept, and those of a `seq` the chain already reported are left out only now: a
+    # record sealed after the checkpoint may claim the `seq` of one before it.
     ledger.sealed_errors.extend(
         VerifyIssue(seq=record.seq, kind=SCHEMA_INVALID, detail=error)
         for record in records
-        if record.seq not in already and (error := _sealed_error(adapter.event_of(record.event))) is not None
+        if (error := _sealed_error(adapter.event_of(record.event))) is not None
     )
     for record in records:
         _read_version(ledger, record, adapter)
         _read_retrieval(ledger, record, adapter)
         # end for
     checkpoint = _make_checkpoint(state)
-    schema_issues = [*ledger.sealed_errors, *ledger.regressions, *_retrieval_issues(ledger)]
+    already = {issue.seq for issue in report.issues if issue.kind == SCHEMA_INVALID}
+    sealed = [issue for issue in ledger.sealed_errors if issue.seq not in already]
+    schema_issues = [*sealed, *ledger.regressions, *_retrieval_issues(ledger)]
     if not schema_issues:
         return _with_checkpoint(report, checkpoint)
         # end if
