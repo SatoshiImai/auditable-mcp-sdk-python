@@ -363,10 +363,12 @@ report = verify_ledger(new_records, anchored_digest=trusted_tail_digest, resume_
 - Pass the same adapter, checkers, and out-of-band inputs as the verification that made it. Those that can be
   compared (`expected_principal`, `countersignature_required`, `expected_identity`, and whether there is a
   checker of each kind) are, and a difference is refused.
-- What going on does not recompute is the records before the checkpoint. A record there whose body was changed
-  afterwards is found only by verifying the whole chain again, so a verifier that keeps a checkpoint also
-  verifies the whole chain from time to time. A record that went missing or was replaced at the checkpoint
-  itself is found, because the next record does not link to what was verified.
+- What going on does not recompute is the records before the checkpoint, the one at the checkpoint included. A
+  record there whose body was changed afterwards, or that was removed without the records after it being
+  renumbered, is found only by verifying the whole chain again, so a verifier that keeps a checkpoint also
+  verifies the whole chain from time to time. A chain sealed again from the checkpoint on (a record replaced and
+  those after it relinked) is found, because the first record after the checkpoint does not link to the tail
+  that was verified.
 
 ### Keys
 
