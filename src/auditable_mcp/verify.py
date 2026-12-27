@@ -1083,7 +1083,7 @@ def _sealed_error(event: object) -> str | None:
 
 _CHECKPOINT_FORMAT = 'auditable-mcp-checkpoint/1'
 # An int as this SDK writes one: decimal, no leading zero, within what `int()` reads without a digit limit.
-_INTEGER = re.compile(r'0|-?[1-9][0-9]{0,4298}', re.ASCII)
+_INTEGER = re.compile(r'0|-?[1-9][0-9]{0,4299}', re.ASCII)
 _CHECKPOINT_SDK = f'auditable-mcp-sdk-python@{VERSION}'
 
 
