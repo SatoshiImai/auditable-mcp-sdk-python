@@ -3,6 +3,19 @@
 Changes to the Auditable MCP Python SDK. The SDK package version is independent of the
 `spec_version` it implements (currently `auditable-mcp/0.5`); this file tracks the package.
 
+## 0.5.2 - 2026-12-27
+
+Tracking spec `auditable-mcp/0.5`. The TypeScript SDK's 0.5.2 is the same change.
+
+### Added
+
+- **A checkpoint can be kept outside the process.** `export_checkpoint` writes a checkpoint a verification
+  returned as text, and `import_checkpoint` reads it back as one to pass as `resume_from`; going on from it
+  reports what going on from the exported checkpoint would. An import requires the caller to vouch for the
+  storage (`trust_storage=True`, with no default) and to name the same `context` as the export, and reads back
+  only text written by this SDK at this version. A refusal is `CheckpointRefused`, an `AmcpUsageError`. Nothing
+  else changes: `verify_chain`, `verify_ledger` and a checkpoint kept in the process behave as before.
+
 ## 0.5.1 - 2026-12-05
 
 Tracking spec `auditable-mcp/0.5`. The TypeScript SDK's 0.5.1 is the same change.

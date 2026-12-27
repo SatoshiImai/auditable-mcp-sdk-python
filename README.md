@@ -358,8 +358,8 @@ report = verify_ledger(new_records, anchored_digest=trusted_tail_digest, resume_
 - A checkpoint is made only by a verification, and stands for everything the §11.4 procedures carry from one
   record to the next. It is the verifier's own record of a chain it recomputed from genesis; it is not a
   position that can be supplied from elsewhere, and one that was not returned by a verification is refused.
-- A checkpoint lives in the process that made it: it is not saved or copied, and a process starting afresh
-  verifies the whole chain once.
+- A checkpoint lives in the process that made it unless it is exported (below); a process starting afresh with
+  none verifies the whole chain once.
 - Pass the same adapter, checkers, and out-of-band inputs as the verification that made it. Those that can be
   compared (`expected_principal`, `countersignature_required`, `expected_identity`, and whether there is a
   checker of each kind) are, and a difference is refused.
@@ -369,6 +369,39 @@ report = verify_ledger(new_records, anchored_digest=trusted_tail_digest, resume_
   verifies the whole chain from time to time. A chain sealed again from the checkpoint on (a record replaced and
   those after it relinked) is found, because the first record after the checkpoint does not link to the tail
   that was verified.
+
+A checkpoint can be kept outside the process, so that another process, or this one after a restart, goes on
+from it. `export_checkpoint` writes it as text; `import_checkpoint` reads that text back as a checkpoint to pass
+as `resume_from`, and going on from it reports what going on from the checkpoint that was exported would.
+
+```python
+text = export_checkpoint(first.checkpoint, context=partition_id)
+# in another process running this same SDK version
+resume_from = import_checkpoint(text, trust_storage=True, context=partition_id)
+report = verify_ledger(new_records, resume_from=resume_from)
+```
+
+- Nothing in the text proves this verifier computed it, so it is read back only when you vouch for where it was
+  kept (`trust_storage=True`, which has no default). Whoever can write that store can make the text say anything:
+  remove findings, or match its count and digest to a chain rewritten up to its tail. Give the store the
+  protection a §8.3 tail anchor needs. If you cannot trust it that far, wrap the text in your own integrity
+  protection (a MAC from a key store, or a signed envelope such as DSSE) before keeping it; the SDK adds none of
+  its own.
+- `context` is the name you give what the checkpoint is of, such as the chain's partition, and an import must
+  give the same one. It keeps one chain's checkpoint from being taken for another's; it is stored as written and
+  defends nothing.
+- The text is this SDK's own: only the same SDK, in the same language and at the same version, reads it back.
+  Upgrading the SDK sets every kept checkpoint aside, and each chain is verified from genesis once. What another
+  writes is refused with `CheckpointRefused`, an `AmcpUsageError`; meet it by verifying the whole chain.
+- An attempt id an adapter of your own gives is carried if it is a string, an int, a finite float, a bool, None or
+  a tuple of those; a checkpoint holding any other is refused on export.
+- An older checkpoint is safe to go on from: it costs only the records verified again.
+- A ledger cut back past a kept checkpoint leaves no record after it to show the cut. Tell it from the ledger's
+  tail: if the tail's `seq` + 1 is below the checkpoint's `count`, or equals it with a stored hash other than the
+  one the checkpoint was made on, verify the whole chain with the checkpoint's `computed_digest` as
+  `anchored_digest`, and the cut is reported as `digest-mismatch` (§8.3).
+- The text holds the findings so far and every attempt read, so it grows with the chain (on the order of a
+  megabyte for a few thousand records). Where to keep it, and whether to compress it, is yours.
 
 ### Keys
 

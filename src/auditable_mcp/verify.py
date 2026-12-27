@@ -8,9 +8,11 @@ untrusted storage. `verify_chain` checks chain integrity alone (§8.3); `verify_
 event-schema validation on top (§7.1).
 """
 
+import json
 import weakref
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import Literal, cast
 
 from auditable_mcp import fields, reasons
 from auditable_mcp.canonical import MAX_SAFE_INTEGER, CanonicalizationError, outside_canonical_domain
@@ -18,6 +20,7 @@ from auditable_mcp.hashing import GENESIS_HASH, compute_record_hash, countersign
 from auditable_mcp.ledger import SealedRecord
 from auditable_mcp.models import KNOWN_SPEC_VERSIONS, Outcome, first_sealed_validation_error
 from auditable_mcp.transport import AmcpUsageError
+from auditable_mcp.version import VERSION
 
 # A verifier reports only the §7.6 Tier-1 anomaly kinds. Aliased here for convenience; finer causes
 # (out-of-order, a broken previous_hash link) go in the issue `detail` as a Tier-2 diagnostic.
@@ -1073,4 +1076,368 @@ def _sealed_error(event: object) -> str | None:
         return 'a value is outside the canonicalization domain (§8.1)'
         # end if
     return error
+    # end def
+
+
+_CHECKPOINT_FORMAT = 'auditable-mcp-checkpoint/1'
+_CHECKPOINT_SDK = f'auditable-mcp-sdk-python@{VERSION}'
+
+
+class CheckpointRefused(AmcpUsageError):
+    """A checkpoint refused on export or import.
+
+    Not one a verification returned, written by another SDK or version, under another context, or not of the form
+    this SDK writes. A caller that meets it verifies the chain from genesis.
+    """
+
+    # end class
+
+
+def _value_out(value: object, where: str) -> object:
+    """A value as tagged JSON that reads back to one of the same type and equality, or refused.
+
+    Raises:
+        CheckpointRefused: The value is of a type, or a float, JSON cannot give back alike.
+    """
+    if value is None:
+        return {'n': None}
+        # end if
+    if isinstance(value, bool):
+        return {'b': value}
+        # end if
+    if isinstance(value, int):
+        return {'i': str(value)}
+        # end if
+    if isinstance(value, float):
+        if value != value or value in (float('inf'), float('-inf')):
+            raise CheckpointRefused(f'{where} is a float JSON cannot hold')
+            # end if
+        return {'f': value}
+        # end if
+    if isinstance(value, str):
+        return {'s': value}
+        # end if
+    if isinstance(value, tuple):
+        return {'t': [_value_out(item, where) for item in value]}
+        # end if
+    raise CheckpointRefused(f'{where} is a {type(value).__name__}, which a checkpoint cannot carry')
+    # end def
+
+
+def _value_in(written: object, where: str) -> object:
+    """A value `_value_out` wrote, read back.
+
+    Raises:
+        CheckpointRefused: It is not of the form `_value_out` writes.
+    """
+    if isinstance(written, dict) and len(written) == 1:
+        ((tag, value),) = written.items()
+        if tag == 'n' and value is None:
+            return None
+            # end if
+        if tag == 'b' and isinstance(value, bool):
+            return value
+            # end if
+        if tag == 'i' and isinstance(value, str) and value.lstrip('-').isdigit():
+            return int(value)
+            # end if
+        if tag == 'f' and isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+            # end if
+        if tag == 's' and isinstance(value, str):
+            return value
+            # end if
+        if tag == 't' and isinstance(value, list):
+            return tuple(_value_in(item, where) for item in value)
+            # end if
+        # end if
+    raise CheckpointRefused(f'{where} is not of the form this SDK writes')
+    # end def
+
+
+def _set_out(values: Iterable[object], where: str) -> list[object]:
+    """A set as tagged values, in an order that does not depend on the process."""
+    return sorted((_value_out(value, where) for value in values), key=lambda item: json.dumps(item, sort_keys=True))
+    # end def
+
+
+def _list_in(written: object, where: str) -> list[object]:
+    if not isinstance(written, list):
+        raise CheckpointRefused(f'{where} is not an array')
+        # end if
+    return written
+    # end def
+
+
+def _object_in(written: object, where: str) -> dict[str, object]:
+    if not isinstance(written, dict):
+        raise CheckpointRefused(f'{where} is not an object')
+        # end if
+    return written
+    # end def
+
+
+def _typed(value: object, kind: type | tuple[type, ...], where: str) -> object:
+    if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+        raise CheckpointRefused(f'{where} is not of the form this SDK writes')
+        # end if
+    return value
+    # end def
+
+
+def _issues_out(issues: list[VerifyIssue], where: str) -> list[object]:
+    return [
+        {
+            'seq': _value_out(issue.seq, where),
+            'kind': _value_out(issue.kind, where),
+            'detail': _value_out(issue.detail, where),
+        }
+        for issue in issues
+    ]
+    # end def
+
+
+def _issues_in(written: object, where: str) -> list[VerifyIssue]:
+    issues: list[VerifyIssue] = []
+    for item in _list_in(written, where):
+        issue = _object_in(item, where)
+        issues.append(
+            VerifyIssue(
+                seq=_value_in(issue.get('seq'), where),  # type: ignore[arg-type]
+                kind=_value_in(issue.get('kind'), where),  # type: ignore[arg-type]
+                detail=_value_in(issue.get('detail'), where),  # type: ignore[arg-type]
+            )
+        )
+        # end for
+    return issues
+    # end def
+
+
+def _by_session_out(mapping: dict[str, set[str]], where: str) -> list[object]:
+    return [[_value_out(session, where), _set_out(values, where)] for session, values in mapping.items()]
+    # end def
+
+
+def _by_session_in(written: object, where: str) -> dict[str, set[str]]:
+    mapping: dict[str, set[str]] = {}
+    for item in _list_in(written, where):
+        pair = _list_in(item, where)
+        if len(pair) != 2:
+            raise CheckpointRefused(f'{where} is not a list of pairs')
+            # end if
+        mapping[_value_in(pair[0], where)] = {_value_in(value, where) for value in _list_in(pair[1], where)}  # type: ignore[index,misc]
+        # end for
+    return mapping
+    # end def
+
+
+def _state_out(state: _CheckpointState) -> dict[str, object]:
+    chain = state.chain
+    ledger = state.ledger
+    return {
+        'chain': {
+            'count': chain.count,
+            'prev_recomputed': _value_out(chain.prev_recomputed, 'the computed digest'),
+            'attempted_ids': _set_out(chain.attempted_ids, 'an attempt'),
+            'numbered': _set_out(chain.numbered, 'a signer_seq sealed'),
+            'countersignature_unchecked': chain.countersignature_unchecked,
+            'l2_unchecked': chain.l2_unchecked,
+            'record_issues': _issues_out(chain.record_issues, 'a finding'),
+            'accounting': {
+                'sealed_attempts': _set_out(chain.accounting.sealed_attempts, 'an attempt'),
+                'groups': [
+                    [
+                        _value_out(group, 'the signer_seq accounting'),
+                        [_value_out(entry, 'the signer_seq accounting') for entry in values],
+                    ]
+                    for group, values in chain.accounting.groups.items()
+                ],
+            },
+        },
+        'ledger': None
+        if ledger is None
+        else {
+            'sealed_errors': _issues_out(ledger.sealed_errors, 'a finding'),
+            'regressions': _issues_out(ledger.regressions, 'a finding'),
+            'latest': ledger.latest,
+            'latest_version': ledger.latest_version,
+            'retrieval_attempts': _set_out(ledger.retrieval_attempts, 'a retrieval attempt'),
+            'retrieval_ids': _by_session_out(ledger.retrieval_ids, 'a retrieval id'),
+            'origins': _by_session_out(ledger.origins, 'a retrieval origin'),
+        },
+    }
+    # end def
+
+
+def _chain_in(written: object) -> _ChainState:
+    chain = _object_in(written, 'state.chain')
+    accounting = _object_in(chain.get('accounting'), 'state.chain.accounting')
+    count = _typed(chain.get('count'), int, 'state.chain.count')
+    if not 0 <= count <= MAX_SAFE_INTEGER:  # type: ignore[operator]
+        raise CheckpointRefused('state.chain.count is not a count')
+        # end if
+    groups: dict[tuple[str, str], list[tuple[int, bool]]] = {}
+    for item in _list_in(accounting.get('groups'), 'state.chain.accounting.groups'):
+        pair = _list_in(item, 'state.chain.accounting.groups')
+        if len(pair) != 2:
+            raise CheckpointRefused('state.chain.accounting.groups is not a list of pairs')
+            # end if
+        group = cast(tuple[str, str], _value_in(pair[0], 'a group'))
+        groups[group] = [
+            cast(tuple[int, bool], _value_in(entry, 'a group entry')) for entry in _list_in(pair[1], 'a group')
+        ]
+        # end for
+    return _ChainState(
+        count=count,  # type: ignore[arg-type]
+        prev_recomputed=_value_in(chain.get('prev_recomputed'), 'state.chain.prev_recomputed'),  # type: ignore[arg-type]
+        attempted_ids={_value_in(item, 'an attempt') for item in _list_in(chain.get('attempted_ids'), 'attempted_ids')},
+        numbered={_value_in(item, 'a signer_seq sealed') for item in _list_in(chain.get('numbered'), 'numbered')},  # type: ignore[misc]
+        countersignature_unchecked=_typed(chain.get('countersignature_unchecked'), bool, 'countersignature_unchecked'),  # type: ignore[arg-type]
+        l2_unchecked=_typed(chain.get('l2_unchecked'), bool, 'l2_unchecked'),  # type: ignore[arg-type]
+        record_issues=_issues_in(chain.get('record_issues'), 'state.chain.record_issues'),
+        accounting=_Accounting(
+            sealed_attempts={
+                _value_in(item, 'an attempt')  # type: ignore[misc]
+                for item in _list_in(accounting.get('sealed_attempts'), 'sealed_attempts')
+            },
+            groups=groups,
+        ),
+    )
+    # end def
+
+
+def _ledger_in(written: object) -> _LedgerState | None:
+    if written is None:
+        return None
+        # end if
+    ledger = _object_in(written, 'state.ledger')
+    latest = _typed(ledger.get('latest'), int, 'state.ledger.latest')
+    return _LedgerState(
+        sealed_errors=_issues_in(ledger.get('sealed_errors'), 'state.ledger.sealed_errors'),
+        regressions=_issues_in(ledger.get('regressions'), 'state.ledger.regressions'),
+        latest=latest,  # type: ignore[arg-type]
+        latest_version=_typed(ledger.get('latest_version'), str, 'state.ledger.latest_version'),  # type: ignore[arg-type]
+        retrieval_attempts={
+            _value_in(item, 'a retrieval attempt')
+            for item in _list_in(ledger.get('retrieval_attempts'), 'retrieval_attempts')
+        },
+        retrieval_ids=_by_session_in(ledger.get('retrieval_ids'), 'state.ledger.retrieval_ids'),
+        origins=_by_session_in(ledger.get('origins'), 'state.ledger.origins'),
+    )
+    # end def
+
+
+def _context_of(context: object) -> str:
+    if not isinstance(context, str) or not context:
+        raise CheckpointRefused('a checkpoint is exported and imported under a context, a non-empty string')
+        # end if
+    return context
+    # end def
+
+
+def export_checkpoint(checkpoint: VerifyCheckpoint, *, context: str) -> str:
+    """Write a checkpoint `verify_chain` or `verify_ledger` returned as text.
+
+    The text is kept outside this process and read back by `import_checkpoint` in a process running this same SDK
+    version. It is this SDK's own: another SDK, language or version refuses it, since what a checkpoint carries is
+    how this version's checks stood, and going on from another's would report what no verification of the whole
+    chain reports. It holds the findings so far and the attempts read, so it grows with the chain.
+
+    Args:
+        checkpoint: A checkpoint a verification returned.
+        context: What the checkpoint is of, as the caller names it (the chain's partition, the adapter's version):
+            an import must name it alike. It tells one chain's checkpoint from another's; it is stored as written
+            and defends nothing.
+
+    Returns:
+        The checkpoint as text.
+
+    Raises:
+        CheckpointRefused: `checkpoint` is not one a verification returned, `context` is empty, or the state holds a
+            value JSON cannot give back alike (a non-finite float, an attempt id the adapter gave of another type).
+    """
+    state = _CHECKPOINT_STATES.get(checkpoint) if isinstance(checkpoint, VerifyCheckpoint) else None
+    if state is None:
+        raise CheckpointRefused('only a checkpoint a verification returned is exported')
+        # end if
+    return json.dumps(
+        {
+            'format': _CHECKPOINT_FORMAT,
+            'sdk': _CHECKPOINT_SDK,
+            'kind': state.kind,
+            'context': _context_of(context),
+            'inputs': _value_out(state.inputs, 'the out-of-band inputs'),
+            'count': state.chain.count,
+            'computed_digest': _value_out(state.chain.prev_recomputed, 'the computed digest'),
+            'state': _state_out(state),
+        },
+        separators=(',', ':'),
+    )
+    # end def
+
+
+def import_checkpoint(serialized: str, *, trust_storage: Literal[True], context: str) -> VerifyCheckpoint:
+    """Read a checkpoint `export_checkpoint` wrote back, as one to pass as `resume_from`.
+
+    Going on from it reports what going on from the checkpoint that was exported would. The caller vouches for where
+    it was kept: nothing in the text proves this verifier computed it, so whoever can write that store can make it
+    say anything, and the store needs the protection a §8.3 anchor needs. An older checkpoint is safe, and costs only
+    the records verified again. A ledger cut back past the checkpoint is the caller's to tell from its tail: verify
+    the whole chain with the checkpoint's `computed_digest` as `anchored_digest`, and the cut is reported as
+    `digest-mismatch` (§8.3).
+
+    Args:
+        serialized: Text `export_checkpoint` wrote.
+        trust_storage: True: the caller trusts where the text was kept as it trusts this verifier's memory.
+        context: As named when it was exported.
+
+    Returns:
+        A checkpoint to pass as `resume_from`.
+
+    Raises:
+        CheckpointRefused: `trust_storage` is not True, `context` differs or is empty, or the text was not written by
+            `export_checkpoint` of this SDK version.
+    """
+    if trust_storage is not True:
+        raise CheckpointRefused('a checkpoint is imported only when the caller trusts its storage (trust_storage=True)')
+        # end if
+    expected_context = _context_of(context)
+    if not isinstance(serialized, str):
+        raise CheckpointRefused('a checkpoint is text')
+        # end if
+    try:
+        parsed = json.loads(serialized)
+    except ValueError as error:
+        raise CheckpointRefused('a checkpoint is not JSON') from error
+        # end try
+    written = _object_in(parsed, 'a checkpoint')
+    if written.get('format') != _CHECKPOINT_FORMAT:
+        raise CheckpointRefused(f'a checkpoint of format {written.get("format")!r} is not one this SDK reads')
+        # end if
+    if written.get('sdk') != _CHECKPOINT_SDK:
+        raise CheckpointRefused(f'a checkpoint written by {written.get("sdk")!r} is read back only by that SDK')
+        # end if
+    kind = written.get('kind')
+    if kind not in ('chain', 'ledger'):
+        raise CheckpointRefused('a checkpoint is of verify_chain or of verify_ledger')
+        # end if
+    if written.get('context') != expected_context:
+        raise CheckpointRefused('a checkpoint is imported under the context it was exported under')
+        # end if
+    state = _object_in(written.get('state'), 'state')
+    chain = _chain_in(state.get('chain'))
+    ledger = _ledger_in(state.get('ledger'))
+    if (kind == 'ledger') != (ledger is not None):
+        raise CheckpointRefused('a checkpoint of verify_ledger carries the ledger state, and only that one')
+        # end if
+    if written.get('count') != chain.count or written.get('computed_digest') != _value_out(
+        chain.prev_recomputed, 'the computed digest'
+    ):
+        raise CheckpointRefused('a checkpoint does not say the count and digest its state holds')
+        # end if
+    inputs = _value_in(written.get('inputs'), 'inputs')
+    if not isinstance(inputs, tuple):
+        raise CheckpointRefused('inputs is not of the form this SDK writes')
+        # end if
+    return _make_checkpoint(_CheckpointState(kind=kind, inputs=inputs, chain=chain, ledger=ledger))
     # end def

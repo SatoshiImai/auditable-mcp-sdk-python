@@ -130,6 +130,7 @@ from auditable_mcp.transport import (
 )
 from auditable_mcp.verify import (
     DEFAULT_ADAPTER,
+    CheckpointRefused,
     CountersignatureChecker,
     ExpectedIdentity,
     RecordAdapter,
@@ -138,12 +139,15 @@ from auditable_mcp.verify import (
     VerifyCheckpoint,
     VerifyIssue,
     VerifyReport,
+    export_checkpoint,
+    import_checkpoint,
     unaccounted_signer_seq,
     verify_chain,
     verify_ledger,
 )
+from auditable_mcp.version import VERSION
 
-__version__ = '0.5.1'
+__version__ = VERSION
 
 __all__ = [
     'tool_key_pkcs8',
@@ -160,6 +164,7 @@ __all__ = [
     'AmcpAbortedError',
     'AmcpSession',
     'AmcpUsageError',
+    'CheckpointRefused',
     'AttemptResponse',
     'auditable_tool',
     'AuditCapability',
@@ -247,6 +252,8 @@ __all__ = [
     'unavailable',
     'UnavailableResponse',
     'UnaccountedSignerSeq',
+    'export_checkpoint',
+    'import_checkpoint',
     'unaccounted_signer_seq',
     'UnnegotiatedCallError',
     'verify_chain',
