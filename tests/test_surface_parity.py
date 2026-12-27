@@ -37,6 +37,8 @@ _ONLY_IN_TYPESCRIPT: Final[dict[str, str]] = {
     'VerifyOptions': 'an options object; Python takes keyword arguments',
     'AuditSpec': 'the options `withAudit` takes; Python decorates',
     'VerifyLedgerOptions': 'an options object; Python takes keyword arguments',
+    'ExportCheckpointOptions': 'an options object; Python takes keyword arguments',
+    'ImportCheckpointOptions': 'an options object; Python takes keyword arguments',
     'with_audit': 'the wrapper counterpart of the `auditable_tool` decorator',
     'Jwk': 'a type alias for a plain object; Python uses `dict[str, str]`',
     'JwkEntry': 'a named tuple type; Python returns a plain tuple',
