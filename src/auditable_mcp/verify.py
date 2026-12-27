@@ -9,6 +9,8 @@ event-schema validation on top (§7.1).
 """
 
 import json
+import math
+import re
 import weakref
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -1080,6 +1082,8 @@ def _sealed_error(event: object) -> str | None:
 
 
 _CHECKPOINT_FORMAT = 'auditable-mcp-checkpoint/1'
+# An int as this SDK writes one: decimal, no leading zero, within what `int()` reads without a digit limit.
+_INTEGER = re.compile(r'-?(0|[1-9][0-9]{0,4000})', re.ASCII)
 _CHECKPOINT_SDK = f'auditable-mcp-sdk-python@{VERSION}'
 
 
@@ -1138,11 +1142,14 @@ def _value_in(written: object, where: str) -> object:
         if tag == 'b' and isinstance(value, bool):
             return value
             # end if
-        if tag == 'i' and isinstance(value, str) and value.lstrip('-').isdigit():
+        if tag == 'i' and isinstance(value, str) and _INTEGER.fullmatch(value):
             return int(value)
             # end if
         if tag == 'f' and isinstance(value, (int, float)) and not isinstance(value, bool):
-            return float(value)
+            number = float(value)
+            if math.isfinite(number):
+                return number
+                # end if
             # end if
         if tag == 's' and isinstance(value, str):
             return value
@@ -1204,8 +1211,8 @@ def _issues_in(written: object, where: str) -> list[VerifyIssue]:
         issues.append(
             VerifyIssue(
                 seq=_value_in(issue.get('seq'), where),  # type: ignore[arg-type]
-                kind=_value_in(issue.get('kind'), where),  # type: ignore[arg-type]
-                detail=_value_in(issue.get('detail'), where),  # type: ignore[arg-type]
+                kind=cast(str, _typed(_value_in(issue.get('kind'), where), str, where)),
+                detail=cast(str, _typed(_value_in(issue.get('detail'), where), str, where)),
             )
         )
         # end for
@@ -1282,14 +1289,36 @@ def _chain_in(written: object) -> _ChainState:
         if len(pair) != 2:
             raise CheckpointRefused('state.chain.accounting.groups is not a list of pairs')
             # end if
-        group = cast(tuple[str, str], _value_in(pair[0], 'a group'))
-        groups[group] = [
-            cast(tuple[int, bool], _value_in(entry, 'a group entry')) for entry in _list_in(pair[1], 'a group')
-        ]
+        group = _value_in(pair[0], 'a group')
+        if not (isinstance(group, tuple) and len(group) == 2 and all(isinstance(part, str) for part in group)):
+            raise CheckpointRefused('a group of the signer_seq accounting is not a key and a session')
+            # end if
+        entries: list[tuple[int, bool]] = []
+        for written_entry in _list_in(pair[1], 'a group'):
+            entry = _value_in(written_entry, 'a group entry')
+            if not (
+                isinstance(entry, tuple)
+                and len(entry) == 2
+                and type(entry[0]) is int
+                and entry[0] >= 0
+                and isinstance(entry[1], bool)
+            ):
+                raise CheckpointRefused('an entry of the signer_seq accounting is not a signer_seq and a refusal')
+                # end if
+            entries.append(cast(tuple[int, bool], entry))
+            # end for
+        groups[cast(tuple[str, str], group)] = entries
         # end for
     return _ChainState(
         count=count,  # type: ignore[arg-type]
-        prev_recomputed=_value_in(chain.get('prev_recomputed'), 'state.chain.prev_recomputed'),  # type: ignore[arg-type]
+        prev_recomputed=cast(
+            str,
+            _typed(
+                _value_in(chain.get('prev_recomputed'), 'state.chain.prev_recomputed'),
+                str,
+                'state.chain.prev_recomputed',
+            ),
+        ),
         attempted_ids={_value_in(item, 'an attempt') for item in _list_in(chain.get('attempted_ids'), 'attempted_ids')},
         numbered={_value_in(item, 'a signer_seq sealed') for item in _list_in(chain.get('numbered'), 'numbered')},  # type: ignore[misc]
         countersignature_unchecked=_typed(chain.get('countersignature_unchecked'), bool, 'countersignature_unchecked'),  # type: ignore[arg-type]
@@ -1368,10 +1397,11 @@ def export_checkpoint(checkpoint: VerifyCheckpoint, *, context: str) -> str:
             'context': _context_of(context),
             'inputs': _value_out(state.inputs, 'the out-of-band inputs'),
             'count': state.chain.count,
-            'computed_digest': _value_out(state.chain.prev_recomputed, 'the computed digest'),
+            'computedDigest': _value_out(state.chain.prev_recomputed, 'the computed digest'),
             'state': _state_out(state),
         },
         separators=(',', ':'),
+        allow_nan=False,
     )
     # end def
 
@@ -1398,6 +1428,19 @@ def import_checkpoint(serialized: str, *, trust_storage: Literal[True], context:
         CheckpointRefused: `trust_storage` is not True, `context` differs or is empty, or the text was not written by
             `export_checkpoint` of this SDK version.
     """
+    try:
+        return _checkpoint_from(serialized, trust_storage, context)
+    except CheckpointRefused:
+        raise
+    except (ValueError, TypeError, OverflowError, RecursionError) as error:
+        # A text nested past what the interpreter can walk, or otherwise not of this SDK's form.
+        raise CheckpointRefused(f'a checkpoint does not read back: {type(error).__name__}') from error
+        # end try
+    # end def
+
+
+def _checkpoint_from(serialized: str, trust_storage: object, context: str) -> VerifyCheckpoint:
+    """What `import_checkpoint` answers, read from the text; a failure other than a refusal is the caller's to wrap."""
     if trust_storage is not True:
         raise CheckpointRefused('a checkpoint is imported only when the caller trusts its storage (trust_storage=True)')
         # end if
@@ -1406,7 +1449,7 @@ def import_checkpoint(serialized: str, *, trust_storage: Literal[True], context:
         raise CheckpointRefused('a checkpoint is text')
         # end if
     try:
-        parsed = json.loads(serialized)
+        parsed = json.loads(serialized, parse_constant=_refuse_constant)
     except ValueError as error:
         raise CheckpointRefused('a checkpoint is not JSON') from error
         # end try
@@ -1430,7 +1473,7 @@ def import_checkpoint(serialized: str, *, trust_storage: Literal[True], context:
     if (kind == 'ledger') != (ledger is not None):
         raise CheckpointRefused('a checkpoint of verify_ledger carries the ledger state, and only that one')
         # end if
-    if written.get('count') != chain.count or written.get('computed_digest') != _value_out(
+    if written.get('count') != chain.count or written.get('computedDigest') != _value_out(
         chain.prev_recomputed, 'the computed digest'
     ):
         raise CheckpointRefused('a checkpoint does not say the count and digest its state holds')
@@ -1440,4 +1483,14 @@ def import_checkpoint(serialized: str, *, trust_storage: Literal[True], context:
         raise CheckpointRefused('inputs is not of the form this SDK writes')
         # end if
     return _make_checkpoint(_CheckpointState(kind=kind, inputs=inputs, chain=chain, ledger=ledger))
+    # end def
+
+
+def _refuse_constant(name: str) -> object:
+    """NaN and the infinities, which this SDK never writes.
+
+    Raises:
+        CheckpointRefused: Always.
+    """
+    raise CheckpointRefused(f'a checkpoint holds {name}, which this SDK never writes')
     # end def

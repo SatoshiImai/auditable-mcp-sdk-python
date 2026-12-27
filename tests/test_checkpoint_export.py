@@ -2,7 +2,9 @@
 
 import dataclasses
 import json
+import tomllib
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -225,7 +227,7 @@ def test_is_imported_only_when_the_caller_trusts_its_storage_under_its_context()
         pytest.param(lambda w: w.update(sdk=f'auditable-mcp-sdk-ts@{VERSION}'), id='another language'),
         pytest.param(lambda w: w.update(kind='ledger'), id='another kind'),
         pytest.param(lambda w: w.update(count=4), id='a count its state does not hold'),
-        pytest.param(lambda w: w.update(computed_digest={'s': 'f' * 64}), id='a digest its state does not hold'),
+        pytest.param(lambda w: w.update(computedDigest={'s': 'f' * 64}), id='a digest its state does not hold'),
         pytest.param(lambda w: w['state'].pop('chain'), id='a state missing a field'),
         pytest.param(lambda w: w.update(inputs={'x': 1}), id='inputs of no form it writes'),
     ],
@@ -252,4 +254,67 @@ def test_a_ledger_cut_back_past_a_kept_checkpoint_is_reported_as_digest_mismatch
     cut = verify_chain(records[:-3], anchored_digest=checkpoint.computed_digest)
 
     assert 'digest-mismatch' in [issue.kind for issue in cut.issues]
+    # end def
+
+
+def _deep(depth: int) -> str:
+    return '[' * depth + '"x"' + ']' * depth
+    # end def
+
+
+@pytest.mark.parametrize(
+    'change',
+    [
+        pytest.param(lambda text: text.replace('{"i":"0"}', '{"i":"--5"}', 1), id='an int of no form it writes'),
+        pytest.param(
+            lambda text: text.replace('{"i":"0"}', '{"i":"\u00b2"}', 1), id='an int of a digit it never writes'
+        ),
+        pytest.param(lambda text: text.replace('"count":5', '"count":NaN', 1), id='NaN'),
+        pytest.param(
+            lambda text: text.replace('"format":', f'"deep":{_deep(100_000)},"format":', 1), id='nested too deep'
+        ),
+    ],
+)
+def test_is_refused_as_checkpoint_refused_and_nothing_else(change: Callable[[str], str]) -> None:
+    serialized = _exported(verify_chain, _eventful()[:5], **OPTIONS)
+    changed = change(serialized)
+    assert changed != serialized
+
+    with pytest.raises(CheckpointRefused):
+        import_checkpoint(changed, trust_storage=True, context=CONTEXT)
+        # end with
+    # end def
+
+
+@pytest.mark.parametrize(
+    'change',
+    [
+        pytest.param(
+            lambda w: w['state']['chain']['accounting']['groups'].append([{'s': 'x'}, [{'s': 'y'}]]),
+            id='a group of no form it writes',
+        ),
+        pytest.param(
+            lambda w: w['state']['chain'].update(prev_recomputed={'i': '5'}), id='a computed digest that is no string'
+        ),
+        pytest.param(
+            lambda w: w['state']['chain']['record_issues'].append(
+                {'seq': {'n': None}, 'kind': {'i': '1'}, 'detail': {'s': 'd'}}
+            ),
+            id='a finding of no form it writes',
+        ),
+    ],
+)
+def test_is_refused_when_its_state_is_not_of_the_form_it_writes(change: Callable[[dict[str, Any]], None]) -> None:
+    serialized = _exported(verify_chain, _eventful()[:5], **OPTIONS)
+
+    with pytest.raises(CheckpointRefused):
+        import_checkpoint(_rewritten(serialized, change), trust_storage=True, context=CONTEXT)
+        # end with
+    # end def
+
+
+def test_the_version_a_checkpoint_is_written_under_is_the_package_version() -> None:
+    pyproject = tomllib.loads((Path(__file__).resolve().parents[1] / 'pyproject.toml').read_text())
+
+    assert pyproject['project']['version'] == VERSION
     # end def
